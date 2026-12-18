@@ -32,4 +32,20 @@ make phone ARGS="--host 192.168.1.20 --port 8877"
 3. To control the device, stop sharing, enable **AnyDive 手机操作** in Accessibility settings and turn on **允许自动操作手机**. Try “Go home.” Fast mode is the only control mode. Gestures and text editing use Android accessibility and the active input connection. The app does not request the accessibility node tree.
 4. Continuous sessions keep sharing after a task finishes. Stop sharing from the notification or **停止共享和收音** in the app. Stop the Mac service with Ctrl+C. Only one client can connect at a time.
 
+## How voice and screen input work together
+
+When you say “tap the second one,” Realtime uses recent screenshots to identify the option you mean. The app uses transcripts only for captions. In duplex mode, the controller can plan the next step early. It waits for the complete instruction from Realtime before deciding whether to act.
+
+What happens when you speak again depends on your session settings.
+
+- With duplex off and no active monitors, speech interrupts the current task immediately.
+- With duplex on or a monitor running, the controller waits for Realtime to interpret the request. This helps avoid interruptions from background speech.
+- With both continuous sessions (**持续会话**) and duplex (**近似双工**) enabled, new tasks normally join a queue. Say “change that to go home” to replace the current task.
+
+Say “stop” to cancel tasks and monitors. To stop sharing the screen and microphone immediately, tap **停止共享和收音**.
+
+The [Realtime session](realtime.py) sends speech and screen updates over one WebSocket. It keeps the three most recent screenshots to help interpret voice commands. The [phone session](native/live.py) routes commands to a separate [visual planner](native/model.py). For everyday navigation, the planner uses only the latest screenshot. Monitoring and messaging tasks can also use earlier frames.
+
+## Diagnostics
+
 The server logs diagnostic events by default. Leave `ANYDIVE_TEXT_LOG` and `ANYDIVE_FRAME_DIR` unset to avoid saving request contents and images. Never expose the port to the public internet. Run `make test-mobile` for offline tests, including local loopback connections.

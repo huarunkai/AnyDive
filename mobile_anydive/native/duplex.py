@@ -115,7 +115,7 @@ class Duplex:
             p.task.cancel()
 
     async def observe_action(self, action, before, context):
-        # Prefetch from the next capture. Only the desktop waits for quiet pixels.
+        # On a handset, a newer capture can be used even during an animation.
         while True:
             await asyncio.sleep(0.03)
             self.guard()
@@ -138,8 +138,8 @@ class Duplex:
         self.guard()
         p, self.warm = self.warm, None
         if p:
-            # History, goal and feedback must all match the actual receipt.
-            # Only the optional earlier motion frame may differ.
+            # Match the goal, history and feedback against the actual receipt.
+            # A fresh handset capture alone does not invalidate the prediction.
             if (
                 not self.device.online
                 or (not self.handset and changed(p.frame, frame))
