@@ -1,0 +1,46 @@
+<resources>
+    <string name="gesture_info">仅在你授权自动操作后，依据共享画面执行手势并通过当前输入连接编辑文字。可按指令发送消息和自动回复。请避开密码和支付页面，随时可从通知停止。</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F3F6FF</item>
+        <item name="android:colorAccent">#3653EE</item>
+        <item name="android:textColorPrimary">#17234A</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">#F3F6FF</item>
+        <item name="android:statusBarColor">#F3F6FF</item>
+    </style>
+    <style name="Row">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+    <style name="Label" parent="Row">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">#142246</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="Hint" parent="Row">
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textColor">#576787</item>
+    </style>
+    <style name="Toggle" parent="Label">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="Field" parent="Row">
+        <item name="android:background">@drawable/field</item>
+        <item name="android:textColorHint">#7280A1</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:padding">13dp</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:importantForAutofill">no</item>
+    </style>
+    <style name="Card" parent="Row">
+        <item name="android:background">@drawable/card</item>
+        <item name="android:padding">18dp</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+</resources>

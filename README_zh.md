@@ -246,8 +246,8 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
       <strong>Mobile</strong><br>
-      <sub>◷ 即将推出</sub><br>
-      <a href="mobile_anydive/README.md">Android 指南</a>
+      <sub>Android 13+ · Mac 本地后端</sub><br>
+      <a href="mobile_anydive/PHONE.md">Android 真机指南</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
@@ -297,7 +297,7 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 ## 开发与许可
 
-[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE_zh.md) · [仿真资源声明](benchmarks/NOTICE)
+[AnyDive 桌面源码](anydive/) · [Android 远程设备控制](mobile_anydive/README.md) · [Android 真机控制](mobile_anydive/PHONE.md) · [仿真评测与评分](benchmarks/README.md) · [桌面端许可](anydive/LICENSE) · [第三方组件](anydive/NOTICE_zh.md) · [仿真资源声明](benchmarks/NOTICE)
 
 ## 贡献者
 

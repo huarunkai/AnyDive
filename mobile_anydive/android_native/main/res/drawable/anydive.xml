@@ -1,0 +1,17 @@
+<!-- VectorDrawable equivalent of android_app/art/anydive.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="92" android:viewportHeight="92">
+    <path android:fillColor="#3454F5"
+        android:pathData="M22,0 H70 A22,22 0,0 1,92 22 V70 A22,22 0,0 1,70 92 H22 A22,22 0,0 1,0 70 V22 A22,22 0,0 1,22 0 Z"/>
+    <group android:pivotX="43.4" android:pivotY="29.9" android:rotation="-30">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M10.6,29.9 A32.8,5.2 0,1 0,76.2 29.9 A32.8,5.2 0,1 0,10.6 29.9 Z"/>
+    </group>
+    <group android:pivotX="52.1" android:pivotY="44.9" android:rotation="-30">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M31.7,44.9 A20.4,7.2 0,1 0,72.5 44.9 A20.4,7.2 0,1 0,31.7 44.9 Z"/>
+    </group>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M52.35,66.9 A12.55,12.55 0,1 0,77.45 66.9 A12.55,12.55 0,1 0,52.35 66.9 Z"/>
+</vector>

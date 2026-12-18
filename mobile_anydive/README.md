@@ -1,12 +1,14 @@
 # AnyDive Mobile · Android Live
 
+要操作安装应用的 Android 真机，请查看 [AnyDive Phone 快速开始](PHONE.md)。下文介绍远程 AndroidWorld 设备。
+
 在专用 AndroidWorld UML 实例上用语音或文字控制 Android。浏览器负责麦克风、投屏和手动接管，开发机负责模型和 ADB。英文和数字走系统自带输入接口。首次写入中文等非 ASCII 文本时，服务会在专用 UML 设备上安装镜像自带的输入法助手。模型根据可见界面操作，控制器不查询应用清单、包名、前台 Activity 或 UI 树。
 
 ## Android 安装包
 
 当前包名为 `app.anydive.mobile`。如果已安装使用旧包名的测试版，Android 会将新版作为独立应用安装。两版可以共存，首次使用新版时需重新授予麦克风权限。
 
-APK 内置与浏览器共用的控制界面，支持 Android 8+，需要可用的系统 WebView。它控制后端连接的 AndroidWorld UML 设备。手机本身不需要开启无障碍权限。当前没有直接接管安装所在手机的执行器，也没有 iOS 包。
+APK 内置与浏览器共用的控制界面，支持 Android 8+，需要可用的系统 WebView。它控制后端连接的 AndroidWorld UML 设备。手机本身不需要开启无障碍权限。如需操作手机本身，请构建独立的 AnyDive Phone 客户端。
 
 1. 按下方说明启动 Linux 后端。在连接手机的电脑上确认 `http://127.0.0.1:8765/` 可达，若服务在另一台机器上，先通过 SSH 或开发工具转发此端口。关闭占用会话的浏览器页面。
 2. 在专用测试手机安装 APK，连接可信电脑并授权 USB 调试，在电脑执行 `adb reverse tcp:8765 tcp:8765`，再打开 AnyDive Mobile。切回后台将关闭会话。断线可点「重新连接」。完成后执行 `adb reverse --remove tcp:8765`。仅在可信测试环境中使用，转发期间手机上的其他应用也可能访问这个本地端口。
@@ -23,8 +25,6 @@ ANYDIVE_TRANSCRIPTION_MODELS=gpt-4o-mini-transcribe,gpt-4o-transcribe
 从源码打包需要 JDK 17、Android SDK，设置 `JAVA_HOME`、`ANDROID_HOME` 后执行 `make apk`。默认使用 `ANDROID_BUILD_TOOLS=36.0.0` 与 `ANDROID_PLATFORM=android-37.0`，可按本机安装版本覆盖。产物为 `mobile_anydive/android_app/.build/AnyDive-Mobile.apk`。脚本在 .build 生成本地测试签名，不用于商店发布。更换签名后无法覆盖安装旧包。
 
 ## 运行后端
-
-## 运行
 
 从仓库根目录执行。开发机需要 Linux、Python 3.11+、OpenSSH 和 curl。远端需要已部署的 AndroidWorld UML 运行环境，包括 `/opt/androidworld/uml`、ADB 和输入法资源。仓库不包含镜像、部署凭据或设备数据。
 

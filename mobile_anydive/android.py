@@ -26,7 +26,12 @@ class Frame:
 
 
 def changed(a, b):
-    diff = ImageChops.difference(a.image, b.image).crop((0, 32, W, 906)).convert("L")
+    # Ignore the status bar, but detect even local changes such as one digit.
+    if a.image.size != b.image.size:
+        return True
+    w, h = a.image.size
+    region = (0, round(h * 32 / H), w, round(h * 906 / H))
+    diff = ImageChops.difference(a.image, b.image).crop(region).convert("L")
     return sum(diff.histogram()[48:]) > 135 or ImageStat.Stat(diff).mean[0] > 2
 
 

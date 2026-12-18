@@ -246,8 +246,8 @@ Use the `.venv` created above from the repository root. The first command tests 
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
       <strong>Mobile</strong><br>
-      <sub>◷ Coming soon</sub><br>
-      <a href="mobile_anydive/README.md">Android guide</a>
+      <sub>Android 13+ · Mac backend</sub><br>
+      <a href="mobile_anydive/PHONE_EN.md">Android phone setup</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
@@ -297,7 +297,7 @@ Thank you to the creators and contributors of [OpenSky](https://github.com/saadk
 
 ## Development and licenses
 
-[AnyDive desktop source](anydive/) · [Android remote control](mobile_anydive/README.md) · [Simulation benchmarks and scoring](benchmarks/README.md) · [Desktop license](anydive/LICENSE) · [Third-party notices](anydive/NOTICE.md) · [Simulation asset notices](benchmarks/NOTICE)
+[AnyDive desktop source](anydive/) · [Android remote control](mobile_anydive/README.md) · [Android phone](mobile_anydive/PHONE_EN.md) · [Simulation benchmarks and scoring](benchmarks/README.md) · [Desktop license](anydive/LICENSE) · [Third-party notices](anydive/NOTICE.md) · [Simulation asset notices](benchmarks/NOTICE)
 
 ## Contributors
 
