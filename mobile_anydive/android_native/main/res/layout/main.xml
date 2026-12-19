@@ -1,0 +1,48 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Row"
+    android:layout_height="match_parent" android:background="#F3F6FF" android:fillViewport="true" android:id="@+id/root">
+    <LinearLayout style="@style/Row" android:orientation="vertical" android:padding="18dp"
+        android:focusable="true" android:focusableInTouchMode="true">
+        <LinearLayout style="@style/Row" android:gravity="center_vertical">
+            <ImageView android:layout_width="43dp" android:layout_height="43dp" android:src="@drawable/anydive" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="AnyDive" android:textStyle="bold" android:textColor="#152249"
+                android:textSize="26sp" android:layout_marginStart="10dp" />
+            <TextView style="@style/Hint" android:text=" Phone" android:textSize="21sp" />
+        </LinearLayout>
+        <TextView style="@style/Hint" android:id="@+id/status" android:layout_marginTop="12dp"
+            android:text="准备就绪 · 支持文字指令和实时语音" android:textColor="#354FC4"
+            android:textIsSelectable="true"/>
+        <LinearLayout style="@style/Card" android:id="@+id/pairCard">
+            <TextView style="@style/Label" android:id="@+id/pairLabel" android:text="与 Mac 配对"/>
+            <EditText style="@style/Field" android:id="@+id/pair" android:singleLine="true"
+                android:hint="粘贴 Mac 生成的完整配对串" android:inputType="textPassword"
+                android:saveEnabled="false" android:maxLength="512" android:imeOptions="actionDone"/>
+            <TextView style="@style/Hint" android:id="@+id/pairHelp" android:layout_marginTop="8dp" android:text="仅与可信服务配对。请勿在此填写 API 密钥。"/>
+        </LinearLayout>
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Label" android:text="这次想做什么？"/>
+            <EditText style="@style/Field" android:id="@+id/task" android:minLines="2" android:maxLines="4"
+                android:hint="例如，告诉我当前屏幕上有什么" android:gravity="start|top"
+                android:inputType="textMultiLine|textCapSentences" android:saveEnabled="false" android:maxLength="500"/>
+            <Switch style="@style/Toggle" android:id="@+id/continuous" android:text="持续会话" android:checked="true"/>
+            <TextView style="@style/Hint" android:id="@+id/sessionHint" android:text="完成任务后继续共享，可用悬浮框追加指令。锁屏或点击停止即可结束。"/>
+            <Button style="@style/Row" android:id="@+id/overlay" android:background="?android:attr/selectableItemBackground"
+                android:text="开启悬浮输入框  ›" android:textColor="#3453DA" android:gravity="start|center_vertical" android:minHeight="42dp"/>
+            <Switch style="@style/Toggle" android:id="@+id/voice" android:text="实时语音"/>
+            <TextView style="@style/Hint" android:text="说话可以打断任务。开启后将持续采集麦克风。"/>
+            <Switch style="@style/Toggle" android:id="@+id/duplex" android:text="近似双工"/>
+            <TextView style="@style/Hint" android:text="提前规划下一步，可能增加 API 费用。"/>
+            <Switch style="@style/Toggle" android:id="@+id/control" android:text="允许自动操作手机" android:saveEnabled="false"/>
+            <TextView style="@style/Hint" android:id="@+id/controlHint" android:text="默认只读。开启后可跨应用点击、滑动和编辑文字。"/>
+            <TextView style="@style/Hint" android:text="极速模式依据共享画面定位，切换页面时可能点偏。可按指令发送消息或持续自动回复。请在测试账号上使用。"/>
+            <Button style="@style/Row" android:id="@+id/access" android:background="?android:attr/selectableItemBackground"
+                android:textColor="#3453DA" android:text="打开无障碍设置" android:gravity="start|center_vertical" android:minHeight="42dp"/>
+        </LinearLayout>
+        <TextView style="@style/Hint" android:layout_marginTop="12dp" android:layout_marginBottom="12dp"
+            android:text="整屏画面、指令和已开启的麦克风音频会经配对服务发送给 OpenAI。请避开密码与支付页面，可通过通知随时停止。"/>
+        <Button style="@style/Row" android:id="@+id/start" android:background="@drawable/primary"
+            android:layout_height="54dp" android:textColor="#FFFFFF" android:textSize="17sp" android:text="开始共享屏幕"/>
+        <Button style="@style/Row" android:id="@+id/stopSharing" android:visibility="gone" android:text="停止共享和收音"
+            android:background="?android:attr/selectableItemBackground" android:minHeight="48dp" android:textColor="#B33549"/>
+    </LinearLayout>
+</ScrollView>

@@ -288,6 +288,34 @@ class TestMobile(unittest.IsolatedAsyncioTestCase):
         finally:
             await live.close()
 
+    async def test_disconnect_cancels_both_media_uploads(self):
+        # Close the inbound stream while both uploads are still in flight.
+        ready = asyncio.Barrier(3)
+        uploads = {}
+
+        class Socket:
+            async def send_json(self, message):
+                uploads[message["type"]] = asyncio.current_task()
+                await ready.wait()
+                await asyncio.Future()
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                await ready.wait()
+                raise StopAsyncIteration
+
+        live = Live(self.ctl)
+        live.audio.put_nowait(bytes(1920))
+        async with asyncio.timeout(1):
+            with self.assertRaisesRegex(ConnectionError, "Realtime closed"):
+                await live.stream(Socket())
+        self.assertEqual(
+            set(uploads), {"input_audio_buffer.append", "conversation.item.create"}
+        )
+        self.assertTrue(all(task.cancelled() for task in uploads.values()))
+
     async def test_frame_gate_and_eviction(self):
         live = Live(self.ctl)
         ws = SimpleNamespace(send_json=AsyncMock())

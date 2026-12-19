@@ -33,3 +33,9 @@ recordings/
 *.h264
 *.pcm
 *.wav
+
+# Native Android builds and private pairing credentials
+*.apk
+*.aab
+*.idsig
+*.pair

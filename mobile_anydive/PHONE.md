@@ -1,0 +1,99 @@
+# AnyDive Phone · Android 真机极速模式
+
+[English guide](PHONE_EN.md)
+
+在 Android 13 及以上的手机上通过文字或语音操作当前屏幕。手机采集画面、执行动作，Mac 负责本地文字识别、规划调度和模型 API 请求。无需 Root、AndroidWorld 或自建云服务器。要操作远程设备，请看 [AndroidWorld 指南](README.md)。
+
+**先用测试账号。** 默认只读。开启「允许自动操作手机」后，系统可以跨应用点击、滑动、编辑和提交内容。普通导航优先使用最新截图中的坐标，页面切换时可能点偏。明确要求发送或持续自动回复后，普通消息可直接发出，可能覆盖已有草稿。停止共享无法撤回已执行的操作。
+
+## 1. 准备 Mac
+
+使用 Python 3.11+、包含 Swift 编译器的 Xcode 命令行工具，以及支持 `req -addext` 的 OpenSSL。Mac 和手机需连接同一可信局域网。首次使用预览版时，先获取与 APK 配套的后端源码。
+
+```sh
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch android-v0.1.15-preview.1 https://github.com/jd-opensource/AnyDive.git AnyDive-Phone
+cd AnyDive-Phone
+```
+
+在仓库根目录运行以下命令。
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r mobile_anydive/requirements.txt
+make phone-vision
+```
+
+在 Mac 上设置 `OPENAI_API_KEY`，或让 `ANYDIVE_KEY_FILE` 指向仓库外仅本人可读的密钥文件。文件中可以是单行密钥或 `OPENAI_API_KEY=...`。不要将密钥写入 APK 或手机配对框。
+
+真机后端从 `ANYDIVE_VISION_MODELS`、`ANYDIVE_REALTIME_MODELS`、`ANYDIVE_TRANSCRIPTION_MODELS` 中分别选用第一个模型。可配置项及默认值见 [模型配置](models.py)。仅文字任务需要支持图像输入和流式 Responses 的视觉模型。语音还需要能接收音频和图像的 Realtime 模型及语音转写模型。请确认账户能访问所选模型。
+
+## 2. 安装 Android 客户端
+
+从 [Android 0.1.15 预览版 1](https://github.com/jd-opensource/AnyDive/releases/tag/android-v0.1.15-preview.1) 下载 `AnyDive-0.1.15-android.apk` 和 `SHA256SUMS.txt`。在 Mac 上将两个文件放到同一目录，在该目录执行 `shasum -a 256 -c SHA256SUMS.txt`。看到 `OK` 后，将 APK 传到测试手机并安装。
+
+包名为 `app.anydive.phone`，与 AndroidWorld 客户端相互独立。若已安装同包名的本地测试版，因签名不同无法直接覆盖。请先备份所需数据，再卸载测试版，安装预览版并重新配对。
+
+<details>
+<summary>可选：从源码构建 APK</summary>
+
+需要 JDK 17 和 Android SDK，默认使用 Android 35 平台和 Build Tools 35.0.0。设置 `JAVA_HOME` 和 `ANDROID_HOME` 后执行以下命令。首次构建会下载并校验固定版本的依赖。
+
+```sh
+make phone-apk
+```
+
+构建过程运行输入保护测试，生成并校验本地测试签名。测试包位于 `mobile_anydive/android_native/.build/AnyDive-Phone.apk`。可通过 `ANDROID_PLATFORM`、`ANDROID_BUILD_TOOLS` 指定其他已安装的兼容 SDK 版本。
+
+维护者发布时，将 `ANYDIVE_ANDROID_KEYSTORE` 指向仓库外的发行密钥库（别名 `anydive-phone`），运行 `make phone-release` 并按提示输入密码。仅上传 `mobile_anydive/android_native/.build/release/` 内本次生成的 APK 和 `SHA256SUMS.txt`。请勿上传密钥库、密码或本地测试包。
+
+</details>
+
+## 3. 启动与配对
+
+在 macOS「系统设置 → Wi-Fi → 详细信息 → TCP/IP」查看局域网 IPv4 地址。将示例地址换成 Mac 的实际地址。
+
+```sh
+make phone ARGS="--host 192.168.1.20 --port 8877"
+```
+
+1. Mac 终端会显示本次运行的私有配对文件路径。在本机打开该文件，将完整一行通过可信方式送到自己的手机，粘贴到「与 Mac 配对」。配对串包含访问令牌和证书指纹，切勿分享或放进截图。使用剪贴板后请清除。
+2. 保持自动操作和语音关闭，输入「描述当前屏幕」，点击「开始共享屏幕」。允许通知和屏幕共享，切到无敏感内容的页面。悬浮窗可选，也可以点通知回到控制台。
+3. 只读测试成功后停止共享。若要操作手机，在无障碍设置里启用「AnyDive 手机操作」，再打开「允许自动操作手机」。建议先试「返回桌面」。真机自动操作仅提供极速模式，按需开启「近似双工」可提前规划下一步，可能增加调用费用。
+4. 从通知、悬浮框或控制台停止共享。终端按 Ctrl+C 结束服务。重启会生成新的配对串，同一时间只接受一个会话。
+
+## 语音与画面
+
+说「点第二个」时，Realtime 会结合语音和最近的画面判断你指的是哪个选项。转写文字只用于显示字幕。开启「近似双工」后，控制器可以提前规划下一步，等 Realtime 返回完整指令后再决定是否执行。
+
+重新开口时，手机如何处理当前任务，取决于会话设置。
+
+- 未开启「近似双工」且没有监控任务时，检测到说话就会中断当前任务。
+- 开启「近似双工」或正在监控时，控制器会等 Realtime 解析完指令，减少背景人声造成的误打断。
+- 同时开启「持续会话」和「近似双工」时，新任务通常会排队。说「改成返回桌面」可以替换当前任务。
+
+说「停止」可以取消任务和监控。要立即停止共享屏幕和麦克风，请点「停止共享和收音」。
+
+[Realtime 会话模块](realtime.py) 通过同一条 WebSocket 发送语音和有变化的画面，保留最近 3 张截图来理解语音指令。[真机会话](native/live.py) 解析指令后，由[视觉规划器](native/model.py) 单独请求下一步动作。日常导航只发送最新一张截图，监控和消息任务还可带上较早的画面。
+
+## 消息和持续监控
+
+- 「只写草稿，不要发」用于起草。「发送前让我确认」会要求在原对话画面 90 秒内单独说或输入「确认发送」。确认前不要切换对话。
+- 持续会话可用「持续监控当前画面，有变化只提醒我」。如明确要求自动回复，模型可根据可见对话拟稿并发送。不要让其他人或视频中的声音代你发出语音指令。
+- 登录、支付、授权等敏感操作请自行处理。
+
+## 数据流与排错
+
+整屏画面、指令和开启语音后的音频会经 Mac 发往 OpenAI，可能产生费用。持续会话在任务完成后仍会共享。客户端用无障碍服务执行手势、检查前台应用和访问当前输入连接，不请求读取控件树。检查草稿时可能读取输入框周围的文本。请避开个人消息、验证码和密码页面。
+
+默认只打印诊断事件，不保存请求正文、音频或截图。显式设置 `ANYDIVE_TEXT_LOG` 会在本机写入指令和模型交互内容，同时设置 `ANYDIVE_FRAME_DIR` 会保存最近 20 张请求截图。这些路径应位于仓库外的私有目录中。
+
+| 现象 | 检查方法 |
+| --- | --- |
+| 无法连接 | 核对 Wi-Fi 地址和端口，检查网络隔离及 Mac 防火墙。切勿把端口转发到公网。 |
+| 证书或配对校验失败 | 核对手机时间，重新复制当前服务生成的完整配对串。 |
+| 无法执行动作 | 检查无障碍权限和自动操作开关。输入无焦点时先手动点选普通输入框。 |
+| 屏幕旋转或折叠后断开 | 在方向和尺寸稳定后重新共享。 |
+| 模型请求失败 | 检查 Mac 的网络、密钥和所选模型权限。 |
+
+运行 `make test-mobile` 可离线测试真机协议、消息、监控、画面定位和现有 AndroidWorld 模块。测试需要允许本机回环连接。

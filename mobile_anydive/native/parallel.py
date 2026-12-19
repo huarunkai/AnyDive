@@ -1,0 +1,327 @@
+"""One handset session. Observers and predictions read, only the FIFO worker acts."""
+
+import asyncio
+from collections import deque
+from dataclasses import dataclass, field
+import re
+from time import monotonic
+
+from . import diagnostics as log, messaging, watch
+from .controller import Controller, is_stop, plan_context
+from .duplex import Duplex
+
+
+MAX_WATCHES = 2
+MAX_WAITING = 8
+CORRECTION = re.compile(
+    r"^(?:请|帮我|麻烦|你|先|\s)*(?:不对|纠正|改口|改成|改为|换成|说错了|取消上|停止上|"
+    r"不要再|别再|不用了|算了|不要发|别发|停止发送|不发了|打断|改一下|instead\b|cancel\b)", re.I
+)
+
+
+@dataclass
+class Work:
+    number: int
+    text: str
+    voice: bool
+    runner: Controller
+    planner: Duplex
+    trigger: str | None
+    draft: messaging.Draft | None
+    confirm: bool
+    queued: float
+    predicted: tuple | None = None
+    attempts: int = 0
+    events: deque = field(default_factory=lambda: deque(maxlen=24))
+
+
+class ParallelSession:
+    """Used only by the continuous duplex phone transport."""
+
+    duplex = continuous = handset = True
+
+    def __init__(self, device, model, emit):
+        self.device, self.model, self.emit = device, model, emit
+        self.monitors = {}
+        self.observers = {}
+        self.queue = deque()
+        self.worker = self.current = self.pending = self.draft = None
+        self.sequence = 0
+        self.recent = deque(maxlen=24)
+        self.requests = deque(maxlen=3)
+        self.history = deque(maxlen=8)
+        self.halted = False
+
+    @property
+    def watching(self):
+        return bool(self.monitors)
+
+    @property
+    def job(self):
+        return self.worker or next(iter(self.monitors.values()), None)
+
+    def _runner(self):
+        self.sequence += 1
+        runner = Controller(self.device, self.model, self._emit, duplex=True)
+        runner.handset = runner.continuous = runner.parallel = True
+        runner.rev = self.sequence
+        return runner
+
+    def _reply(self, text):
+        return (self.device.control and bool(messaging.MESSAGE.search(text))
+                and messaging.mode(text) != "unsent")
+
+    async def _watch_status(self):
+        count = len(self.monitors)
+        replies = sum(self._reply(text) and messaging.mode(text) == "automatic"
+                      for text in self.monitors)
+        previews = sum(self._reply(text) and messaging.mode(text) == "preview"
+                       for text in self.monitors)
+        log.event("watch.active", count=count, replies=replies, previews=previews)
+        if self.device.online:
+            await self.emit("monitors", count=count, replies=replies, previews=previews)
+
+    async def _emit(self, kind, **values):
+        if kind == "result" and values.get("state") == "ask":
+            # A preview or takeover must not leave unattended work running.
+            self._interrupt()
+        if self.current and kind == "status" and values.get("state") == "watch":
+            return
+        await self.emit(kind, **values)
+
+    async def _drop_waiting(self):
+        waiting, self.queue = self.queue, deque()
+        for work in waiting:
+            await work.planner.close()
+
+    async def discard_preview(self):
+        pending, self.pending = self.pending, None
+        if pending:
+            await pending[1].close()
+
+    def _interrupt(self):
+        self.halted = True
+        tasks = list(self.monitors.values()) + ([self.worker] if self.worker else [])
+        if self.current and self.worker is not asyncio.current_task():
+            self.current.runner.rev += 1
+        for task in tasks:
+            if task is not asyncio.current_task() and not task.cancelling():
+                task.cancel()
+        return tasks
+
+    async def stop(self):
+        tasks = self._interrupt()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await self._drop_waiting()
+        await self.discard_preview()
+        self.monitors.clear()
+        self.observers.clear()
+        self.worker = self.current = self.draft = None
+        self.history.clear()
+        self.requests.clear()
+        self.recent.clear()
+
+    def preview_voice(self, text):
+        if (self.pending or self.worker or not self.device.online or not self.device.frame
+                or not 0 < len(text) <= 500 or is_stop(text) or CORRECTION.match(text)
+                or messaging.protected_reason(text) or watch.requested(text)
+                or messaging.MESSAGE.search(text) or text == messaging.CONFIRM):
+            return
+        runner = self._runner()
+        planner = runner.planner()
+        with log.scope(task=runner.rev):
+            planner.prefetch(self.device.frame, plan_context(
+                text, list(self.requests), self.history, "", False,
+                targets=getattr(self.device, "action_plan", False)), "voice")
+        self.pending = (runner, planner, text)
+
+    async def start(self, text, voice=False):
+        if is_stop(text):
+            await self.stop()
+            log.event("task.stop", ms=0, actions=0)
+            await self.emit("status", state="stop", text="已停止所有任务和监控")
+            return
+        replace = CORRECTION.match(text) or messaging.protected_reason(text)
+        if replace or self.halted:
+            # Finish any cancellation caused by a takeover before accepting new work.
+            draft = self.draft if not replace else None
+            await self.stop()
+            self.draft = draft
+            self.halted = False
+        if not voice or (self.pending and (self.pending[2] != text or self.worker)):
+            await self.discard_preview()
+        if watch.requested(text) and not messaging.protected_reason(text):
+            self.draft = None
+            if text in self.monitors:
+                self.observers[text].refresh.set()
+                log.event("watch.refresh")
+                return
+            if len(self.monitors) >= MAX_WATCHES:
+                await self.emit("result", state="skip", text="已有两条监控，本条未启动")
+                return
+            runner = self._runner()
+            self.observers[text] = watch.Monitor(text)
+            with log.scope(task=runner.rev):
+                task = asyncio.create_task(self._observe(runner, text, voice))
+            self.monitors[text] = task
+            await self._watch_status()
+            return
+        await self._enqueue(text, voice)
+
+    async def _observe(self, runner, text, voice):
+        started = monotonic()
+        log.event("task.start", source="voice" if voice else "text", duplex=True)
+        log.text("task.input", text, source="voice" if voice else "text")
+        monitor = self.observers[text]
+
+        async def trigger(description, frame_seq, proposal):
+            if self.halted:
+                return False
+            # Reservations live only as long as the work. Failed or rejected work
+            # leaves no completed-event marker, even when the queue was full.
+            key = watch.event_key(description)
+            active = [w for w in (self.current, *self.queue) if w and w.trigger]
+            if not key or any(
+                watch.same_event(key, previous, pending=frame_seq <= completed)
+                for previous, completed in self.recent
+            ) or any(
+                watch.same_in_flight(key, previous) for w in active for previous in w.events
+            ):
+                log.event("watch.duplicate")
+                return False
+            sender = watch.sender(description)
+            for work in active:
+                if (sender and work.text == text and sender == watch.sender(work.trigger)
+                        and not work.runner.reply_started):
+                    work.trigger = work.runner.latest_evidence = description
+                    work.runner.evidence_seq = frame_seq
+                    work.runner.proposal = proposal
+                    work.events.append(key)
+                    work.planner.discard_warm()
+                    log.event("watch.merged", reply_task=work.number)
+                    return True
+            return await self._enqueue(text, voice, description, frame_seq, proposal)
+
+        try:
+            await self.emit("user", text=text, voice=voice)
+            await watch.observe(runner, runner.rev, monitor, self._reply(text), on_trigger=trigger)
+        except asyncio.CancelledError:
+            log.event("task.cancel", ms=log.elapsed(started), actions=0)
+            raise
+        except Exception as exc:
+            log.event("task.error", ms=log.elapsed(started), **log.failure(exc))
+            await self.emit("result", state="skip", text="这条监控已停止，请检查连接和监控条件")
+        finally:
+            self.monitors.pop(text, None)
+            self.observers.pop(text, None)
+            await self._watch_status()
+
+    async def _enqueue(self, text, voice, trigger=None, frame_seq=0, proposal=None):
+        if len(self.queue) >= MAX_WAITING:
+            await self.emit("result", state="skip", text="等待队列已满，本条未执行")
+            return False
+        if not trigger and voice and self.pending and self.pending[2] == text:
+            runner, planner, _ = self.pending
+            self.pending = None
+        else:
+            runner = self._runner()
+            planner = runner.planner()
+        # No task borrows the target, draft, action history or authority of another.
+        if not trigger and not self.worker and not messaging.MESSAGE.search(text):
+            runner.requests.extend(self.requests)
+            runner.history.extend(self.history)
+        confirm = not trigger and text.strip().rstrip("。！!") == messaging.CONFIRM
+        work = Work(runner.rev, text, voice, runner, planner, trigger,
+                    self.draft if confirm else None, confirm, monotonic())
+        if trigger:
+            work.events.append(watch.event_key(trigger))
+            runner.latest_evidence = trigger
+            runner.evidence_seq = frame_seq
+            runner.proposal = proposal
+        if not trigger:
+            self.draft = None
+        self.queue.append(work)
+        if self.current:
+            self.current.runner.following.set()
+        with log.scope(task=work.number):
+            log.event("task.queued", count=len(self.queue), source="watch" if trigger else
+                      "voice" if voice else "text")
+            if not self.worker:
+                self.worker = asyncio.create_task(self._consume())
+            elif self.current:
+                self._look_ahead()
+                if not trigger:
+                    await self.emit("notice", text="已加入队列，可说“停止”取消全部任务")
+        return True
+
+    def _look_ahead(self):
+        if not self.queue or not self.device.online or self.halted or self.device.pending:
+            return
+        work = self.queue[0]
+        frame = self.device.frame
+        if work.runner.proposal and work.runner.proposal.sample.valid(self.device):
+            return
+        if (not frame or work.confirm or work.attempts >= 2 or self.device.editing
+                or messaging.protected_reason(work.text)):
+            return
+        key = (self.device.serial, self.device.edit_epoch)
+        if key == work.predicted:
+            return
+        if work.predicted is not None:
+            work.planner.discard_warm()
+        with log.scope(task=work.number):
+            work.predicted = key
+            work.attempts += 1
+            context = plan_context(work.text, [], [], "", bool(messaging.MESSAGE.search(work.text)),
+                                   work.trigger, targets=getattr(self.device, "action_plan", False))
+            work.planner.prefetch(frame, context, "queue")
+
+    async def _consume(self):
+        try:
+            while self.queue and not self.halted:
+                work = self.current = self.queue.popleft()
+                runner = work.runner
+                monitor = self.observers.get(work.text) if work.trigger else None
+                with log.scope(task=work.number):
+                    try:
+                        if monitor:
+                            monitor.responding = True
+                        await self.device.stable()
+                        log.event("task.dequeued", ms=log.elapsed(work.queued))
+                        if work.predicted and work.predicted != (
+                                self.device.serial, self.device.edit_epoch):
+                            work.planner.discard_warm()
+                        runner.on_scene = self._look_ahead
+                        if self.queue:
+                            runner.following.set()
+                        await runner.run(work.number, work.text, work.voice, work.planner,
+                                         confirm=work.confirm, draft=work.draft, trigger=work.trigger)
+                        if runner.draft:
+                            self.draft = runner.draft
+                        if work.trigger and runner.outcome in ("pressed", "uncertain"):
+                            # A late observation of a frame captured during this
+                            # task still describes an in-flight event.
+                            completed = self.device.frame.seq
+                            self.recent.extend((key, completed) for key in work.events)
+                        if work.trigger and monitor and work.text in self.observers:
+                            if runner.outcome in ("pressed", "uncertain"):
+                                monitor.handled.extend(list(work.events)[:-1])
+                            monitor.finish(work.trigger, runner.outcome)
+                            log.event("watch.continues", result=runner.outcome)
+                            await self._watch_status()
+                        if not work.trigger:
+                            self.requests.append(work.text)
+                            self.history = runner.history
+                    finally:
+                        if monitor:
+                            monitor.responding = False
+                        await work.planner.close()
+                        self.current = None
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.event("task.error", **log.failure(exc))
+            await self.emit("status", state="error", text="手机连接中断，已停止等待中的动作")
+        finally:
+            await self._drop_waiting()
+            self.worker = None

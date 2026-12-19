@@ -18,6 +18,7 @@
 <p align="center">
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.2/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.2/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/Windows%20x64%20Preview-2458B5?style=for-the-badge&amp;logoColor=white" alt="Download Windows x64 preview"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/android-v0.1.15-preview.1/AnyDive-0.1.15-android.apk"><img src="https://img.shields.io/badge/Android%20APK%20Preview-14764A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download AnyDive Android preview APK"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/Robot%20demos-3454F5?style=for-the-badge" alt="Explore the robot demos"></a>
   <a href="#community"><img src="https://img.shields.io/badge/WeChat%20group-1F7853?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="Join the AnyDive WeChat group"></a>
 </p>
@@ -50,10 +51,19 @@ AnyDive brings **Computer-Use Agents (CUA)** and **Robot-Use Agents (RUA)** into
 | What you want to do | Start here | What you need |
 | --- | --- | --- |
 | **Control your computer by voice in real time**, from quick commands to tasks that span multiple apps | [macOS setup](#anydive-macos) · [Windows preview](https://github.com/jd-opensource/AnyDive/releases/tag/windows-v0.1.0-preview.2) | Apple silicon Mac or Windows 11 x64 |
+| **Control an Android phone by voice or text** | [Android preview](https://github.com/jd-opensource/AnyDive/releases/tag/android-v0.1.15-preview.1) · [Mac setup and pairing](mobile_anydive/PHONE_EN.md) | Android 13+ phone and a Mac |
 | **Guide simulated robots by voice** as they reach, grasp and move objects with one or two arms | [RUA ① · LIBERO and RoboDojo](#rua-manipulation) | Linux simulation host and a browser |
 | **Let a robot operate a computer** using a simulated mouse and keyboard, and change its instructions mid-task | [RUA ② · ROSWorld](#rua-computer) | NVIDIA GPU server and a browser |
 
 Desktop builds are available for Apple silicon Macs and, as a preview, Windows 11 x64. The RUA demos run on simulation hosts and are controlled through a browser.
+
+<a id="anydive-android"></a>
+
+## AnyDive for Android
+
+1. Download the APK and `SHA256SUMS.txt` from the [Android preview](https://github.com/jd-opensource/AnyDive/releases/tag/android-v0.1.15-preview.1). Verify the checksum and install the APK on an Android 13+ test phone.
+2. Follow the [phone guide](mobile_anydive/PHONE_EN.md) to run the matching backend on a Mac. Connect both devices to the same trusted LAN and pair using the string generated on the Mac.
+3. Start in read-only mode and try “Describe this screen.” Enabling control allows gestures and messaging across apps. The Mac forwards screenshots, instructions and optional microphone audio to OpenAI.
 
 <a id="anydive-windows"></a>
 
@@ -246,8 +256,8 @@ Use the `.venv` created above from the repository root. The first command tests 
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="36" height="36" alt=""><br>
       <strong>Mobile</strong><br>
-      <sub>◷ Coming soon</sub><br>
-      <a href="mobile_anydive/README.md">Android guide</a>
+      <sub>Android 13+ · Mac backend</sub><br>
+      <a href="mobile_anydive/PHONE_EN.md">Android phone setup</a>
     </td>
     <td align="center" width="25%">
       <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/windows11/windows11-original.svg" width="36" height="36" alt=""><br>
@@ -297,7 +307,7 @@ Thank you to the creators and contributors of [OpenSky](https://github.com/saadk
 
 ## Development and licenses
 
-[AnyDive desktop source](anydive/) · [Android remote control](mobile_anydive/README.md) · [Simulation benchmarks and scoring](benchmarks/README.md) · [Desktop license](anydive/LICENSE) · [Third-party notices](anydive/NOTICE.md) · [Simulation asset notices](benchmarks/NOTICE)
+[AnyDive desktop source](anydive/) · [Android remote control](mobile_anydive/README.md) · [Android phone](mobile_anydive/PHONE_EN.md) · [Simulation benchmarks and scoring](benchmarks/README.md) · [Desktop license](anydive/LICENSE) · [Third-party notices](anydive/NOTICE.md) · [Simulation asset notices](benchmarks/NOTICE)
 
 ## Contributors
 
