@@ -14,7 +14,7 @@ from benchmarks.core.duplex_agent import (
     make_early_action_predicate,
 )
 from benchmarks.core.model import MockPolicyTransport, ModelTurnResult
-from benchmarks.core.schema import ClockMode, EnvEvent, EpisodeSpec
+from benchmarks.core.schema import ClockMode, EnvEvent, EpisodeSpec, TurnTrace
 from benchmarks.core.streaming import (
     AdaptiveFrameGate,
     CameraFrame,
@@ -123,6 +123,15 @@ class _FakeStreamingLiberoWorker:
 
 
 class StreamingVideoTests(unittest.IsolatedAsyncioTestCase):
+    def test_positional_turn_fields_remain_compatible(self) -> None:
+        result = ModelTurnResult("reply", "", 100, 20, 5, 0.3, "stop")
+        self.assertEqual((result.completion_tokens, result.wall_time_s, result.finish_reason), (20, 0.3, "stop"))
+        self.assertIsNone(result.cached_tokens)
+        action = {"arm": {"x": 1.0}}
+        trace = TurnTrace(1, 0, 0, 0, 0, 0, 0, 100, 20, 5, action)
+        self.assertEqual((trace.completion_tokens, trace.reasoning_tokens, trace.action), (20, 5, action))
+        self.assertIsNone(trace.ttft_s)
+
     def test_frame_gate_and_ring_buffer(self) -> None:
         ring = FrameRingBuffer(maxlen=2)
         gate = AdaptiveFrameGate(motion_threshold=0.05, interrupt_threshold=0.2, heartbeat_s=5.0)
@@ -475,6 +484,57 @@ class StreamingVideoTests(unittest.IsolatedAsyncioTestCase):
         await env.start_stream(ep, stream_hz=2.5, clock_mode=ClockMode.PAUSED)
         self.assertEqual(worker.last_open_req.get("autonomous_hz"), 0.0)
         await env.close()
+
+    async def test_stable_system_prompt_preserves_prefix_on_instruction_update(self) -> None:
+        worker = _FakeStreamingLiberoWorker(succeed_after_actions=2, ticks_per_action=4)
+        env = StatefulStreamingLiberoEnv(backend=worker)
+        ep = EpisodeSpec(
+            benchmark="libero_streaming",
+            data_source="libero_spatial",
+            env_class=env.spec.env_class,
+            env_args={"suite": "libero_spatial", "task_id": 0, "trial_id": 0},
+        )
+        act_json = json.dumps(
+            {"arm": {"x": 6.0, "y": 0.0, "z": 0.0, "roll": 0.0, "pitch": 0.0, "yaw": 0.0}, "gripper": {"width": 0.0}}
+        )
+        seen_system_prompts: list[str] = []
+        seen_user_texts: list[str] = []
+
+        def respond(msgs: list[dict[str, Any]], idx: int) -> ModelTurnResult:
+            seen_system_prompts.append(str(msgs[0]["content"]))
+            user_txts = [m["content"][0]["text"] for m in msgs if m["role"] == "user"]
+            seen_user_texts.append("\n".join(user_txts))
+            return ModelTurnResult(
+                text=f"```json\n{act_json}\n```",
+                prompt_tokens=1000,
+                cached_tokens=800 if idx > 0 else 0,
+                completion_tokens=40,
+                wall_time_s=0.05,
+                ttft_s=0.02,
+            )
+
+        agent = StreamingDuplexAgent(
+            MockPolicyTransport(responder=respond, simulated_delay_s=0.08),
+            config=StreamingAgentConfig(
+                stream_hz=20.0,
+                realtime_pacing=True,
+                replan_during_motion=False,
+                interrupt_on_scene_change=False,
+                stable_system_prompt=True,
+                max_wall_s=3.0,
+                max_actions=5,
+            ),
+        )
+        events = [EnvEvent(t_sim=0.08, kind="instruction_update", payload={"instruction": "Pick the green mug"})]
+        rec = await agent.run_episode(env, ep, scheduled_events=events)
+        self.assertTrue(rec.success)
+        # System prompt must remain byte-for-byte identical across the mid-task instruction update.
+        self.assertGreaterEqual(len(seen_system_prompts), 2)
+        self.assertEqual(len(set(seen_system_prompts)), 1)
+        self.assertIn("Pick the green mug", seen_user_texts[-1])
+        self.assertGreater(rec.metrics["total_cached_tokens"], 0)
+        non_cancelled = [t for t in rec.turns if not t.cancelled]
+        self.assertTrue(all(t.ttft_s is not None for t in non_cancelled))
 
 
 if __name__ == "__main__":
