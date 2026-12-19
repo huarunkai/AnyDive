@@ -30,9 +30,12 @@ test-mobile:
 test-rua:
 	$(PYTHON) -B -m unittest discover -s benchmarks/tests -q
 
-.PHONY: phone-apk phone-vision phone
+.PHONY: phone-apk phone-release phone-vision phone
 phone-apk:
 	./mobile_anydive/android_native/build.sh
+
+phone-release:
+	./mobile_anydive/android_native/build.sh --release
 
 phone-vision: mobile_anydive/native/.build/anydive-vision
 

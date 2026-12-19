@@ -8,7 +8,14 @@
 
 ## 1. 准备 Mac
 
-在仓库根目录运行。使用 Python 3.11+、包含 Swift 编译器的 Xcode 命令行工具，以及支持 `req -addext` 的 OpenSSL。Mac 和手机需连接同一可信局域网。
+使用 Python 3.11+、包含 Swift 编译器的 Xcode 命令行工具，以及支持 `req -addext` 的 OpenSSL。Mac 和手机需连接同一可信局域网。首次使用预览版时，先获取与 APK 配套的后端源码。
+
+```sh
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch android-v0.1.15-preview.1 https://github.com/jd-opensource/AnyDive.git AnyDive-Phone
+cd AnyDive-Phone
+```
+
+在仓库根目录运行以下命令。
 
 ```sh
 python3 -m venv .venv
@@ -21,7 +28,14 @@ make phone-vision
 
 真机后端从 `ANYDIVE_VISION_MODELS`、`ANYDIVE_REALTIME_MODELS`、`ANYDIVE_TRANSCRIPTION_MODELS` 中分别选用第一个模型。可配置项及默认值见 [模型配置](models.py)。仅文字任务需要支持图像输入和流式 Responses 的视觉模型。语音还需要能接收音频和图像的 Realtime 模型及语音转写模型。请确认账户能访问所选模型。
 
-## 2. 构建 Android 客户端
+## 2. 安装 Android 客户端
+
+从 [Android 0.1.15 预览版 1](https://github.com/jd-opensource/AnyDive/releases/tag/android-v0.1.15-preview.1) 下载 `AnyDive-0.1.15-android.apk` 和 `SHA256SUMS.txt`。在 Mac 上将两个文件放到同一目录，在该目录执行 `shasum -a 256 -c SHA256SUMS.txt`。看到 `OK` 后，将 APK 传到测试手机并安装。
+
+包名为 `app.anydive.phone`，与 AndroidWorld 客户端相互独立。若已安装同包名的本地测试版，因签名不同无法直接覆盖。请先备份所需数据，再卸载测试版，安装预览版并重新配对。
+
+<details>
+<summary>可选：从源码构建 APK</summary>
 
 需要 JDK 17 和 Android SDK，默认使用 Android 35 平台和 Build Tools 35.0.0。设置 `JAVA_HOME` 和 `ANDROID_HOME` 后执行以下命令。首次构建会下载并校验固定版本的依赖。
 
@@ -29,7 +43,11 @@ make phone-vision
 make phone-apk
 ```
 
-构建过程运行输入保护测试，生成并校验本地测试签名。将 `mobile_anydive/android_native/.build/AnyDive-Phone.apk` 安装到测试手机。包名为 `app.anydive.phone`，与 AndroidWorld 客户端相互独立。可通过 `ANDROID_PLATFORM`、`ANDROID_BUILD_TOOLS` 指定其他已安装的兼容 SDK 版本。请勿将本地签名或测试包作为正式发行包发布。
+构建过程运行输入保护测试，生成并校验本地测试签名。测试包位于 `mobile_anydive/android_native/.build/AnyDive-Phone.apk`。可通过 `ANDROID_PLATFORM`、`ANDROID_BUILD_TOOLS` 指定其他已安装的兼容 SDK 版本。
+
+维护者发布时，将 `ANYDIVE_ANDROID_KEYSTORE` 指向仓库外的发行密钥库（别名 `anydive-phone`），运行 `make phone-release` 并按提示输入密码。仅上传 `mobile_anydive/android_native/.build/release/` 内本次生成的 APK 和 `SHA256SUMS.txt`。请勿上传密钥库、密码或本地测试包。
+
+</details>
 
 ## 3. 启动与配对
 

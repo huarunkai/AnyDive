@@ -8,12 +8,22 @@ bt="$sdk/build-tools/${ANDROID_BUILD_TOOLS:-35.0.0}"
 platform="$sdk/platforms/${ANDROID_PLATFORM:-android-35}/android.jar"
 src=main
 min_sdk=33
+version=0.1.15
 out="$PWD/.build"
+case "${1:-}" in
+    --release)
+        store=${ANYDIVE_ANDROID_KEYSTORE:?Set ANYDIVE_ANDROID_KEYSTORE to the release keystore}
+        [[ -f $store ]] || { echo "Release keystore not found" >&2; exit 1; }
+        out="$out/release"
+        apk="AnyDive-$version-android.apk"
+        ;;
+    "") apk="AnyDive-Phone.apk" ;;
+    *) echo "Usage: $0 [--release]" >&2; exit 2 ;;
+esac
 deps="${XDG_CACHE_HOME:-$HOME/.cache}/anydive-build"
 mkdir -p "$out" "$deps"
 work=$(mktemp -d "$out/tmp.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-apk="$out/AnyDive-Phone.apk"
 res="$src/res"
 mkdir "$work"/{classes,gen}
 libs=()
@@ -32,7 +42,7 @@ fetch_library org/jetbrains/kotlin/kotlin-stdlib/1.9.10/kotlin-stdlib-1.9.10.jar
 fetch_library org/jetbrains/annotations/13.0/annotations-13.0.jar ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478
 "$bt/aapt2" compile --dir "$res" -o "$work/res.zip"
 "$bt/aapt2" link -I "$platform" --min-sdk-version "$min_sdk" --target-sdk-version 35 \
-    --version-code 16 --version-name 0.1.15 --manifest "$src/AndroidManifest.xml" \
+    --version-code 16 --version-name "$version" --manifest "$src/AndroidManifest.xml" \
     --java "$work/gen" -o "$work/base.apk" "$work/res.zip"
 sources=()
 while IFS= read -r source; do
@@ -45,12 +55,26 @@ jar cf "$work/app.jar" -C "$work/classes" .
 "$bt/d8" --min-api "$min_sdk" --lib "$platform" --output "$work" "$work/app.jar" "${libs[@]}"
 (cd "$work"; zip -q -0 base.apk classes*.dex)
 "$bt/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
-store="$out/debug.keystore"
-if [[ ! -f $store ]]; then
-    (umask 077; keytool -genkeypair -keystore "$store" -alias androiddebugkey -keyalg RSA \
-        -keysize 2048 -validity 3650 -dname "CN=AnyDive Local Debug" -storepass android -keypass android)
+if [[ ${1:-} == --release ]]; then
+    # Read the password from the terminal or stdin. Never fall back to a test key.
+    signing=(--ks "$store" --ks-key-alias anydive-phone --v4-signing-enabled false)
+else
+    store="$out/debug.keystore"
+    if [[ ! -f $store ]]; then
+        keytool -genkeypair -keystore "$store" -alias androiddebugkey -keyalg RSA \
+            -keysize 2048 -validity 3650 -dname "CN=AnyDive Local Debug" -storepass android -keypass android
+    fi
+    signing=(--ks "$store" --ks-pass pass:android)
 fi
-"$bt/apksigner" sign --ks "$store" --ks-pass pass:android --out "$apk" "$work/aligned.apk"
-"$bt/apksigner" verify --verbose "$apk"
-"$bt/apksigner" verify --min-sdk-version "$min_sdk" --max-sdk-version "$min_sdk" "$apk"
-shasum -a 256 "$apk"
+"$bt/apksigner" sign "${signing[@]}" --out "$work/$apk" "$work/aligned.apk"
+"$bt/apksigner" verify --verbose "$work/$apk"
+"$bt/apksigner" verify --min-sdk-version "$min_sdk" --max-sdk-version "$min_sdk" "$work/$apk"
+mv "$work/$apk" "$out/$apk"
+if [[ ${1:-} == --release ]]; then
+    (cd "$out"; shasum -a 256 "$apk" | tee SHA256SUMS.txt)
+else
+    if [[ -f $work/$apk.idsig ]]; then
+        mv "$work/$apk.idsig" "$out/"
+    fi
+    shasum -a 256 "$out/$apk"
+fi
