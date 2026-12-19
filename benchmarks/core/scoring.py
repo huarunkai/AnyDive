@@ -78,6 +78,7 @@ def summarize_records(
     completion_tokens: list[int] = []
 
     detected_tag = run_tag
+    expected_model = (run_tag or {}).get("model")
     for index, rec in enumerate(records, start=1):
         # Legacy exports may lack a step. Never relabel an explicit one.
         recorded_step = rec.get("step", step)
@@ -97,8 +98,19 @@ def summarize_records(
         reason = _extract_end_reason(rec)
         end_reasons[reason] += 1
 
-        if detected_tag is None and isinstance(rec.get("run_tag"), dict):
-            detected_tag = rec["run_tag"]
+        tag = rec.get("run_tag")
+        if isinstance(tag, dict):
+            if detected_tag is None:
+                detected_tag = tag
+            # Compact exports and older trajectories may not identify the model.
+            model = tag.get("model")
+            if model:
+                if expected_model and model != expected_model:
+                    raise ValueError(
+                        f"model mismatch at record {index}: found {model!r}, expected {expected_model!r}. "
+                        "Score each model separately."
+                    )
+                expected_model = model
 
         for turn in rec.get("turns") or []:
             if isinstance(turn, dict) and "think_wall_s" in turn:

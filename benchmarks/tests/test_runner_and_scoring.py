@@ -259,6 +259,30 @@ class RunnerAndScoringTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(source.read_text(encoding="utf-8"), data)
                     self.assertEqual(output.read_bytes(), b"existing summary")
 
+    def test_score_rejects_mixed_models_before_writing(self) -> None:
+        records = [
+            {"score": 1, "run_tag": {"model": "model-a"}},
+            {"score": 0, "run_tag": {"model": "model-b"}},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "trajectories.jsonl"
+            output = Path(tmp) / "summary.json"
+            source.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+            output.write_bytes(b"existing summary")
+            with patch("builtins.print") as emit:
+                with self.assertRaisesRegex(SystemExit, "model mismatch at record 2"):
+                    cli_main(["score", str(source), "--json-out", str(output)])
+                emit.assert_not_called()
+            self.assertEqual(output.read_bytes(), b"existing summary")
+
+        with self.assertRaisesRegex(ValueError, "model mismatch at record 3"):
+            summarize_records([{"run_tag": {}}, *records])
+        with self.assertRaisesRegex(ValueError, "model mismatch at record 1"):
+            summarize_records(records[:1], run_tag={"model": "model-b"})
+        same = summarize_records([records[0], {"score": 0}, records[0]])
+        self.assertEqual(same["episodes"], 3)
+        self.assertEqual(same["run_tag"]["model"], "model-a")
+
     def test_score_matching_steps_and_legacy_records(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "eval_7.jsonl"
