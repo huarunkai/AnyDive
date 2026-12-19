@@ -315,7 +315,14 @@ def _build_transport_and_profile(args: argparse.Namespace) -> tuple[ModelTranspo
     return transport, profile, context_policy_name, sampling
 
 
-async def _cmd_eval(args: argparse.Namespace) -> int:
+def _select_episodes(args: argparse.Namespace) -> list[EpisodeSpec]:
+    if args.data_sources == []:
+        raise SystemExit("--data-sources requires at least one source.")
+    if args.subset_total is not None and args.subset_total < 0:
+        raise SystemExit("--subset-total must be non-negative.")
+    if args.limit is not None and args.limit < 0:
+        raise SystemExit("--limit must be non-negative.")
+
     split_path = resolve_split_path(args.benchmark, args.split)
     episodes = load_episodes(
         split_path,
@@ -326,6 +333,16 @@ async def _cmd_eval(args: argparse.Namespace) -> int:
         episodes = stratified_subset(episodes, total=args.subset_total, seed=args.subset_seed)
     if args.limit is not None:
         episodes = episodes[: args.limit]
+    if not episodes:
+        raise SystemExit(
+            f"No episodes selected for {args.benchmark} split {args.split!r}. "
+            "Check --data-sources, --subset-total and --limit."
+        )
+    return episodes
+
+
+async def _cmd_eval(args: argparse.Namespace) -> int:
+    episodes = _select_episodes(args)
 
     default_events: list[EnvEvent] = []
     if args.events_json:
@@ -438,16 +455,7 @@ def _cmd_score(args: argparse.Namespace) -> int:
 
 
 async def _cmd_stream(args: argparse.Namespace) -> int:
-    split_path = resolve_split_path(args.benchmark, args.split)
-    episodes = load_episodes(
-        split_path,
-        benchmark=args.benchmark,
-        data_sources=args.data_sources,
-    )
-    if args.subset_total is not None:
-        episodes = stratified_subset(episodes, total=args.subset_total, seed=args.subset_seed)
-    if args.limit is not None:
-        episodes = episodes[: args.limit]
+    episodes = _select_episodes(args)
 
     default_events: list[EnvEvent] = []
     if args.events_json:

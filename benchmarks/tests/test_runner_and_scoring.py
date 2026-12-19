@@ -296,6 +296,39 @@ class RunnerAndScoringTests(unittest.IsolatedAsyncioTestCase):
                     args = build_parser().parse_args([command, *shlex.split(line.split(marker)[1])])
                     self.assertEqual(args.step, 7)
 
+    def test_empty_episode_selection_preserves_output(self) -> None:
+        for command in ("eval", "stream"):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp) / "trajectories.jsonl"
+                summary = Path(tmp) / "summary.json"
+                log.write_bytes(b"existing log")
+                summary.write_bytes(b"existing summary")
+                args = [command, "--benchmark", "libero", "--mock", "--output-dir", tmp]
+                factory = "create_env" if command == "eval" else "create_streaming_env"
+                env = LiberoBenchmarkEnv(backend=_FakeLiberoBackend())
+                with patch(f"benchmarks.runners.cli.{factory}", return_value=env):
+                    with self.assertRaisesRegex(SystemExit, "No episodes"):
+                        cli_main([*args, "--data-sources", "libero_spatila"])
+                self.assertEqual(log.read_bytes(), b"existing log")
+                self.assertEqual(summary.read_bytes(), b"existing summary")
+
+    def test_invalid_episode_counts_do_not_start_evaluation(self) -> None:
+        cases = [
+            (["--data-sources"], "data-sources"),
+            (["--limit", "-1"], "limit"),
+            (["--subset-total", "-1"], "subset-total"),
+            (["--limit", "0"], "No episodes"),
+            (["--subset-total", "0"], "No episodes"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for command in ("eval", "stream"):
+                for flags, message in cases:
+                    with self.subTest(command=command, flags=flags):
+                        args = [command, "--benchmark", "libero", "--mock", "--output-dir", tmp, *flags]
+                        with patch("benchmarks.runners.cli.AsyncEvalRunner", side_effect=AssertionError("started runner")):
+                            with self.assertRaisesRegex(SystemExit, message):
+                                cli_main(args)
+
     def test_cli_list_and_cluster(self) -> None:
         self.assertEqual(cli_main(["list"]), 0)
         self.assertEqual(cli_main(["cluster", "--benchmark", "libero"]), 0)
