@@ -301,7 +301,13 @@ curl -fsS -H "Origin: $base" -H 'Content-Type: application/json' \
 
 ## 贡献者
 
-JoyAI Team, Shuai Dong、Haiyuan Wan、Yongfu Zhu、Wenzheng Chang、Ji Zhao、Caoyuan Ma、Taiqiang Wu、Xuehui Wang、Wenqi Shao（Lead）、Jiaqi Wang
+**JoyAI Team**
+
+*贡献者按姓氏的英文字母顺序排列。*
+
+Wenzheng Chang<sup>1,5</sup>、Shuai Dong<sup>1,2,3</sup>、Caoyuan Ma<sup>1,7</sup>、Wenqi Shao<sup>1</sup>（Lead）、Haiyuan Wan<sup>1,4</sup>、Jiaqi Wang<sup>1</sup>、Xuehui Wang<sup>1</sup>、Taiqiang Wu<sup>1,4</sup>、Ji Zhao<sup>1,2,6</sup>、Yongfu Zhu<sup>1</sup>
+
+<sup>1</sup> 京东 · <sup>2</sup> 上海创智学院 · <sup>3</sup> 复旦大学 · <sup>4</sup> 清华大学 · <sup>5</sup> 上海交通大学 · <sup>6</sup> 中国科学技术大学 · <sup>7</sup> 东京大学
 
 通讯邮箱：shaowenqi.6@jd.com、wangjiaqi@jd.com
 

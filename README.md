@@ -301,7 +301,15 @@ Thank you to the creators and contributors of [OpenSky](https://github.com/saadk
 
 ## Contributors
 
-JoyAI Team, Shuai Dong, Haiyuan Wan, Yongfu Zhu, Wenzheng Chang, Ji Zhao, Caoyuan Ma, Taiqiang Wu, Xuehui Wang, Wenqi Shao (Lead), Jiaqi Wang
+**JoyAI Team**
+
+*Contributors are listed alphabetically by last name.*
+
+Wenzheng Chang<sup>1,5</sup>, Shuai Dong<sup>1,2,3</sup>, Caoyuan Ma<sup>1,7</sup>, Wenqi Shao<sup>1</sup> (Lead), Haiyuan Wan<sup>1,4</sup>, Jiaqi Wang<sup>1</sup>, Xuehui Wang<sup>1</sup>, Taiqiang Wu<sup>1,4</sup>, Ji Zhao<sup>1,2,6</sup>, Yongfu Zhu<sup>1</sup>
+
+<sup>1</sup> JD.com · <sup>2</sup> Shanghai Innovation Institute · <sup>3</sup> Fudan University<br>
+<sup>4</sup> Tsinghua University · <sup>5</sup> Shanghai Jiao Tong University<br>
+<sup>6</sup> University of Science and Technology of China · <sup>7</sup> The University of Tokyo
 
 Corresponding to: shaowenqi.6@jd.com, wangjiaqi@jd.com
 
