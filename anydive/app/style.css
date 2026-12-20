@@ -1020,3 +1020,43 @@ details[open] .historyMeta b:after {
   margin: 12px 0;
   color: var(--blue);
 }
+#clarify,
+#speechError {
+  border-top: 1px solid var(--line);
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#clarify {
+  max-height: 244px;
+  overflow: auto;
+}
+#clarify strong {
+  color: var(--blue);
+  font-size: 12px;
+}
+#clarifyText {
+  margin: 5px 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+#clarifyOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#clarifyOptions button {
+  color: var(--blue);
+  background: light-dark(#e6efff, #233856);
+  text-align: start;
+  max-width: 100%;
+}
+#clarify small {
+  display: block;
+  color: var(--muted);
+  margin-top: 7px;
+}
+#rateRow select {
+  max-width: 100px;
+}

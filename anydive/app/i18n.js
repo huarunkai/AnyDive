@@ -189,6 +189,13 @@ const korean = {
   "Check all permissions": "모든 권한 확인",
   "Listen automatically on launch": "앱을 열 때 자동으로 듣기",
   "Show AnyDive": "AnyDive 열기",
+  Speaking: "읽는 중",
+  "Waiting for reply": "답변 대기 중",
+  "Reply by voice or type above": "말하거나 위에 입력하세요",
+  "Type your reply above": "위에 답변을 입력하세요",
+  "On-device speech unavailable.": "기기 내 음성 인식을 사용할 수 없습니다.",
+  "Speech playback failed.": "음성 재생에 실패했습니다.",
+  "Preparing Apple Speech…": "Apple 음성 인식 준비 중…",
   "Show task status in menu bar": "메뉴 막대에 작업 상태 표시",
   "Hide task status in menu bar": "메뉴 막대에서 작업 상태 숨기기",
   Looking: "화면 확인 중",
@@ -771,6 +778,32 @@ const simplifiedChinese = {
   "Check all permissions": "检查所有权限",
   "Listen automatically on launch": "启动时自动监听",
   "Show AnyDive": "显示 AnyDive",
+  "Allow Speech Recognition for AnyDive in System Settings → Privacy & Security, then try again.":
+    "请在系统设置 → 隐私与安全性 → 语音识别中允许 AnyDive。",
+  "Apple Speech does not support the selected language. Choose another language in Settings.":
+    "Apple 语音不支持此语言，请选择其他语言。",
+  "Apple Speech is still finishing the previous recording. Stop voice input, wait a moment and try again.":
+    "上一段语音还在处理中，请稍后重新开启麦克风。",
+  "Apple Speech is unavailable. Check Dictation and its language in System Settings, then try again.":
+    "Apple 语音暂不可用，请检查系统听写设置。",
+  "Apple speech recognition failed. Please restart voice input.":
+    "Apple 语音识别失败，请重新开启麦克风。",
+  "On-device recognition is unavailable for this language or Mac. Enable Dictation and download its language in System Settings.":
+    "设备不支持此语言的本地识别，请在系统设置中启用听写并下载对应语言。",
+  "Speech recognition permission timed out. Start voice input again.":
+    "语音识别权限请求超时，请重新开启麦克风。",
+  "The Apple speech service disconnected. Check Dictation and its language in System Settings, then restart voice input.":
+    "Apple 语音服务已断开，请检查听写设置并重新开启麦克风。",
+  "Turn on Dictation in System Settings → Keyboard, then download the selected dictation language.":
+    "请在系统设置 → 键盘中打开听写并下载对应语言。",
+  Speaking: "朗读中",
+  "Waiting for reply": "等待回答",
+  "Reply by voice or type above": "可以直接说，也可以在上方输入",
+  "Type your reply above": "在上方输入回答",
+  "On-device speech unavailable.":
+    "此语言暂不支持本机识别。请在系统设置中打开听写并安装对应语言。",
+  "Speech playback failed.": "朗读失败，请检查系统语音和音频输出。",
+  "Preparing Apple Speech…": "正在准备 Apple 语音…",
   "Show task status in menu bar": "在菜单栏显示任务状态",
   "Hide task status in menu bar": "隐藏菜单栏任务状态",
   Looking: "看屏中",
@@ -1144,6 +1177,13 @@ const traditionalChinese = {
   "Check all permissions": "檢查所有權限",
   "Listen automatically on launch": "啟動時自動聆聽",
   "Show AnyDive": "顯示 AnyDive",
+  Speaking: "朗讀中",
+  "Waiting for reply": "等待回答",
+  "Reply by voice or type above": "直接說或在上方輸入",
+  "Type your reply above": "在上方輸入回答",
+  "On-device speech unavailable.": "無法在此裝置辨識此語言。",
+  "Speech playback failed.": "朗讀失敗。",
+  "Preparing Apple Speech…": "正在準備 Apple 語音…",
   "Show task status in menu bar": "在選單列顯示任務狀態",
   "Hide task status in menu bar": "隱藏選單列任務狀態",
   Looking: "正在查看",

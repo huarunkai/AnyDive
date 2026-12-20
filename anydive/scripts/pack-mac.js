@@ -66,6 +66,7 @@ require("./stage-mac")((cwd) =>
 for (const file of [
   bundle,
   path.join(bundle, "Contents/Resources/Screen.dylib"),
+  path.join(bundle, "Contents/Resources/Speech.dylib"),
 ]) {
   execFileSync("codesign", ["--verify", "--deep", "--strict", file]);
   if (identity && !signing(file).includes("Authority=" + identity.name))

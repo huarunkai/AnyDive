@@ -37,7 +37,13 @@ function currentTurn(text) {
   return { input, discarded: rows.slice(end).join("\n") };
 }
 
-function output(message, question, tools, streamed = false) {
+function output(
+  message,
+  question,
+  tools,
+  streamed = false,
+  allowQuestions = false,
+) {
   const invalid = () => {
     throw Error("Invalid response from custom gateway.");
   };
@@ -52,10 +58,18 @@ function output(message, question, tools, streamed = false) {
       call?.type !== "function" ||
       typeof call.id !== "string" ||
       !call.id.trim() ||
-      call.function?.name !== "desktop" ||
+      (call.function?.name !== "desktop" &&
+        !(allowQuestions && !streamed && call.function?.name === "ask_user")) ||
       typeof call.function.arguments !== "string"
     )
       invalid();
+    if (call.function.name === "ask_user")
+      return {
+        type: "function_call",
+        name: "ask_user",
+        call_id: call.id,
+        arguments: call.function.arguments,
+      };
     const malformed = () => {
       throw new DesktopFormatError("Invalid response from custom gateway.");
     };
@@ -180,7 +194,12 @@ class ChatTransport {
           ...history,
         ],
         ...(tools && {
-          tools: [{ type: "function", function: desktopFunction }],
+          tools: [
+            { type: "function", function: desktopFunction },
+            ...(base.allowQuestions
+              ? [{ type: "function", function: require("../questions").tool }]
+              : []),
+          ],
           parallel_tool_calls: false,
         }),
       };
@@ -229,7 +248,9 @@ class ChatTransport {
     times.network = performance.now() - start;
     return {
       status: "completed",
-      output: [output(message, question, tools, stream?.started)],
+      output: [
+        output(message, question, tools, stream?.started, base.allowQuestions),
+      ],
       usage: tokenUsage(usage, request, message),
     };
   }

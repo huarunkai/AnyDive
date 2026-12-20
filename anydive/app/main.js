@@ -17,9 +17,15 @@ const {
   Menu,
   Tray,
 } = require("electron");
+const playback = new (require("./narration-playback").NarrationPlayback)(
+  (value) => ui("playback", value),
+);
 const narrator = new (require("./narrator").Narrator)(
   undefined,
   process.platform,
+  process.platform === "darwin"
+    ? (audio, signal) => playback.play(audio, signal)
+    : undefined,
 );
 const fs = require("node:fs");
 const path = require("node:path");
@@ -210,6 +216,75 @@ let config = {},
 const ui = (name, data) =>
   bar && !bar.isDestroyed() && bar.webContents.send("ui", name, data);
 const status = (text) => ui("status", text);
+const questions = new (require("./questions").Questions)((prompt) => {
+  ui("question", prompt);
+  if (prompt) {
+    visibility?.restore();
+    status("");
+    taskStatus?.conversation("Waiting for reply");
+  }
+});
+const speechTurn = new (require("./speech-turn").SpeechTurn)(
+  narrator,
+  playback,
+  (speaking) => {
+    ui("narrating", speaking);
+    if (speaking) taskStatus?.conversation("Speaking");
+    else if (questions.pending) taskStatus?.conversation("Waiting for reply");
+    else if (!busy) taskStatus?.finish(voice, !!live?.pilot?.pending);
+  },
+);
+function readReply(text) {
+  if (
+    !mac ||
+    !voice ||
+    !dictation ||
+    !config.speakReplies ||
+    dictation.active ||
+    dictation.group
+  )
+    return;
+  void speechTurn
+    .say(
+      text,
+      config.speechRate ?? 1,
+      config.appleSpeech ? config.appleLocale : config.language,
+    )
+    .catch(() => {
+      if (voice) ui("speechError", tr("Speech playback failed."));
+    });
+}
+async function askUser(value, signal) {
+  const reply = questions.ask(value, signal);
+  if (signal.aborted) return reply;
+  // Keep option labels off the audio track so a short spoken choice is unambiguous.
+  readReply(value.question);
+  return reply;
+}
+async function answerQuestion(input) {
+  const pending = questions.pending;
+  if (!pending) return;
+  speechTurn.stop();
+  if (
+    /^(?:停|暂停|停一下|取消|停止|停止任务|取消任务|pause|cancel|stop|cancel task)[.。!！?？]*$/iu.test(
+      input.trim(),
+    )
+  )
+    return stop();
+  await release();
+  if (questions.pending !== pending) return;
+  taskStatus?.start();
+  questions.answer(input);
+}
+ipcMain.on("narrationState", (event, value) => {
+  if (
+    mac &&
+    event.sender === bar?.webContents &&
+    event.senderFrame === bar.webContents.mainFrame
+  )
+    playback.receive(value);
+});
+
 const primary = () => screen.getPrimaryDisplay();
 let otherVisionKey = "",
   customVoiceKey = "",
@@ -235,9 +310,9 @@ function configuredSpeech(prefs) {
   const voice = voicePreferences(prefs);
   if (mac && prefs.provider === "deepseek") {
     voice.realtimeSpeech = prefs.deepseekRealtime === true;
-    voice.speechModel = deepSeekSpeechModel(
-      prefs.deepseekSpeechModel ?? voice.speechModel,
-    );
+    voice.speechModel = prefs.appleSpeech
+      ? "Apple Speech"
+      : deepSeekSpeechModel(prefs.deepseekSpeechModel ?? voice.speechModel);
   }
   if (windows && !prefs.speechModel && !prefs.qwen)
     voice.speechModel = speechModel(prefs.models?.api);
@@ -462,7 +537,7 @@ ipcMain.handle("replyAudio", (event, enabled) => {
   checkBarSender(event);
   if (!replyControl() || typeof enabled !== "boolean")
     throw Error("Unavailable");
-  if (!enabled) narrator.stop();
+  if (!enabled) speechTurn.stop();
   const next = { ...config, speakReplies: enabled };
   fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
   config = next;
@@ -491,6 +566,9 @@ function settings() {
   const speech = configuredSpeech(config);
   return {
     showTaskStatus: config.showTaskStatus !== false,
+    appleSpeech: mac && config.appleSpeech === true,
+    appleLocale: config.appleLocale || "auto",
+    speechRate: require("./mac-narration").speechRate(config.speechRate ?? 1),
     earlyVoice: config.earlyVoice !== false,
     version: app.getVersion(),
     selectedWindow: scope?.target?.name || "",
@@ -622,8 +700,8 @@ function position(height) {
 function show() {
   if (!bar || bar.isDestroyed()) return;
   if (visibility) visibility.parked = false;
-  if (!busy || !autonomous()) dictation?.invalidate();
-  if (busy && live?.pilot && !autonomous()) {
+  if (!questions.pending && (!busy || !autonomous())) dictation?.invalidate();
+  if (!questions.pending && busy && live?.pilot && !autonomous()) {
     live.interrupt();
     finish(tr("Paused · Add instructions or resume"));
   }
@@ -683,7 +761,8 @@ function watchEscape() {
     });
 }
 function cancel() {
-  narrator.stop();
+  questions.cancel();
+  speechTurn.stop();
   guard.reset();
   disarm();
   epoch++;
@@ -704,6 +783,7 @@ function stop(message = "") {
   cancel();
   live?.close();
   live = null;
+  speechTurn.clear();
   voice = busy = false;
   taskStatus?.finish();
   visibility?.restore();
@@ -1516,6 +1596,10 @@ function connect(preparedKey) {
   const client = new Client(key, {
     ...(usingPilot()
       ? {
+          ...(mac && {
+            askUser,
+            macShortcuts: require("./mac-shortcuts").macShortcuts(shortcut),
+          }),
           pilotEnv: {
             audit() {
               const row = journal?.current;
@@ -1600,14 +1684,15 @@ function connect(preparedKey) {
     done(message) {
       if (client !== live) return;
       finish(message);
-      if (
+      if (mac) readReply(message);
+      else if (
         voice &&
         dictation &&
-        config.speakReplies === true &&
+        config.speakReplies &&
         !dictation.active &&
         !dictation.committed
       )
-        narrator.say(message);
+        void narrator.say(message)?.catch(() => {});
     },
     preview: () => visibility?.restore(),
     error: (message) => {
@@ -1684,6 +1769,14 @@ if (mac) {
   });
   ipcMain.handle("checkPilotVoice", async (event, d) => {
     checkBar(event);
+    if (d.host === "apple") {
+      if (!["auto", "zh-CN", "zh-TW", "zh-HK", "en-US"].includes(d.model))
+        throw Error("Unsupported language");
+      const info = require("./mac-speech").macSpeechInfo(d.model);
+      if (!info.onDeviceSupported || !info.available)
+        throw Error(tr("On-device speech unavailable."));
+      return info.locale;
+    }
     const custom =
       d.host === "compatible" ? customVoiceRoute(d.base, d.model) : null;
     const gw = d.host === "gateway";
@@ -1747,7 +1840,25 @@ ipcMain.handle("save", (_, prefs) => {
       ? prefs.speakReplies
       : config.speakReplies === true;
   delete next.qwen;
+  next.appleSpeech = !!(
+    mac &&
+    next.provider === "deepseek" &&
+    prefs.appleSpeech &&
+    prefs.realtimeSpeech &&
+    !prefs.remove
+  );
+  if (mac) {
+    next.appleLocale = ["zh-CN", "zh-TW", "zh-HK", "en-US", "auto"].includes(
+      prefs.appleLocale,
+    )
+      ? prefs.appleLocale
+      : config.appleLocale || "auto";
+    next.speechRate = require("./mac-narration").speechRate(
+      prefs.speechRate ?? config.speechRate ?? 1,
+    );
+  }
   const useDeepSeekVoice =
+    !next.appleSpeech &&
     mac &&
     next.provider === "deepseek" &&
     prefs.realtimeSpeech &&
@@ -1917,13 +2028,18 @@ ipcMain.on("hide", () => {
   if (!bar.isDestroyed()) bar.hide();
 });
 ipcMain.on("audio", (_, bytes) => {
-  if (voice && !reviewing()) (dictation || live)?.audio(bytes);
+  if (voice && !reviewing())
+    (dictation || live)?.audio(
+      playback.blocksMicrophone && dictation ? Buffer.alloc(960) : bytes,
+    );
 });
 ipcMain.handle("voice", async (_, automatic = false) => {
   const requested = epoch;
   const speech = configuredSpeech(config);
   const source = speechSource(config);
   const cloud = source && speech.realtimeSpeech;
+  const apple =
+    cloud && source === "deepseekVoice" && config.appleSpeech === true;
   if (provider() === "deepseek" && !cloud) throw Error(tr("Text only"));
   if (cloud && (automatic || voice || busy)) return;
   if (
@@ -1953,8 +2069,10 @@ ipcMain.handle("voice", async (_, automatic = false) => {
   if (requested !== epoch || !client) return;
   if (cloud) {
     // Bind both route and credential to the exact model. Never fall back across hosts.
-    const custom = source === "deepseekVoice" ? config.customPilotVoice : null;
+    const custom =
+      !apple && source === "deepseekVoice" ? config.customPilotVoice : null;
     const gateway =
+      !apple &&
       !custom &&
       source === "deepseekVoice" &&
       gatewayVoices.includes(speech.speechModel);
@@ -1962,25 +2080,27 @@ ipcMain.handle("voice", async (_, automatic = false) => {
       throw Error(tr("Enter the OhMyGPT key in Settings."));
     let speechKey;
     try {
-      speechKey = custom
-        ? customVoiceKey
-        : gateway
-          ? gatewaySpeechKey
-          : source === "deepseekVoice"
-            ? require("./providers").deepSeekVoiceKey(
-                config,
-                safeStorage,
-                deepSeekSpeechKey,
-              )
-            : source === "api"
-              ? readKey("api", config, safeStorage)
-              : client.key;
+      speechKey = apple
+        ? ""
+        : custom
+          ? customVoiceKey
+          : gateway
+            ? gatewaySpeechKey
+            : source === "deepseekVoice"
+              ? require("./providers").deepSeekVoiceKey(
+                  config,
+                  safeStorage,
+                  deepSeekSpeechKey,
+                )
+              : source === "api"
+                ? readKey("api", config, safeStorage)
+                : client.key;
     } catch {
       throw Error(
         tr("Could not read the OpenAI Realtime key. Check Settings."),
       );
     }
-    if (!speechKey && !custom)
+    if (!apple && !speechKey && !custom)
       throw Error(tr("Add an OpenAI API key in Settings first."));
     if (
       source === "deepseekVoice" &&
@@ -1998,7 +2118,7 @@ ipcMain.handle("voice", async (_, automatic = false) => {
       throw Error("Use a separate OpenAI key for Realtime.");
     const { Silero } = require("./silero");
     const { Dictation } = require("./dictation");
-    status(tr("Preparing realtime voice…"));
+    status(tr(apple ? "Preparing Apple Speech…" : "Preparing realtime voice…"));
     const vad = await Silero.create();
     if (requested !== epoch || client !== live || voice) {
       await vad.close();
@@ -2084,13 +2204,20 @@ ipcMain.handle("voice", async (_, automatic = false) => {
       })();
       return { opening, current, row, openedLabel, name: command.name };
     };
-    dictation = new Dictation(speechKey, vad, {
+    const callbacks = {
+      onsetFrames: () => (speechTurn.protected ? 4 : 2),
+      settleMs: () => (questions.pending ? 1000 : 700),
       ...(pilotProfile() &&
       config.earlyVoice !== false &&
       client.pilot &&
       !scoped() &&
       !previewing()
-        ? { early }
+        ? {
+            early: (...args) =>
+              questions.pending || speechTurn.candidate
+                ? undefined
+                : early(...args),
+          }
         : {}),
       model: speech.speechModel,
       longSpeech: pilotProfile(),
@@ -2099,22 +2226,32 @@ ipcMain.handle("voice", async (_, automatic = false) => {
       customVoice: custom,
       translate: tr,
       begin({ first }) {
-        narrator.stop();
-        if (busy || client.pilot?.run) client.interrupt();
         if (first) {
           turn++;
+          speechTurn.begin();
+        }
+        if (speechTurn.candidate || questions.pending) return;
+        speechTurn.stop();
+        if (busy || client.pilot?.run) client.interrupt();
+        if (first) {
           journal?.finish("interrupted");
           client.pilot?.speaking();
           finish(tr("Listening to you…"));
         } else status(tr("Listening to you…"));
       },
       clear() {
-        narrator.stop();
+        speechTurn.stop();
+        speechTurn.candidate = null;
         client.pilot?.clearSpeechFrame();
         ui("caption", null);
       },
       status(message) {
-        if (client === live && !busy) {
+        if (client === live && speechTurn.candidate && !dictation?.group) {
+          speechTurn.candidate = null;
+          ui("caption", { text: "", final: false });
+          return;
+        }
+        if (client === live && !busy && !speechTurn.candidate) {
           if (!dictation?.group) {
             client.pilot?.clearSpeechFrame();
             ui("caption", { text: "", final: false });
@@ -2127,11 +2264,15 @@ ipcMain.handle("voice", async (_, automatic = false) => {
         ui("level", p);
       },
       caption(text) {
-        if (client === live) ui("caption", { text, final: false });
+        if (client === live && speechTurn.caption(text))
+          ui("caption", { text, final: false });
       },
       async final(text, metrics, earlyResult) {
         if (client !== live || !voice) return;
+        if (!speechTurn.final(text))
+          return ui("caption", { text: "", final: false });
         ui("caption", { text, final: true });
+        if (questions.pending) return answerQuestion(text);
         if (!earlyResult) earlyResult = dictation?.cb.early?.(text, true);
         if (!earlyResult) return void submit(text, metrics);
         const { opening, current, row, openedLabel } = earlyResult;
@@ -2160,6 +2301,11 @@ ipcMain.handle("voice", async (_, automatic = false) => {
       },
       async issue(text, metrics, problem, earlyResult) {
         if (client !== live || !voice) return;
+        if (speechTurn.candidate || questions.pending) {
+          speechTurn.candidate = null;
+          ui("caption", { text: "", final: false });
+          return;
+        }
         const opened = earlyResult && (await earlyResult.opening);
         if (earlyResult && !earlyResult.current()) return;
         const row = earlyResult ? earlyResult.row : newVoiceRow(text);
@@ -2187,7 +2333,34 @@ ipcMain.handle("voice", async (_, automatic = false) => {
           stop(message);
         }
       },
-    });
+    };
+    if (apple) {
+      let recognizer;
+      try {
+        recognizer = new (require("./mac-speech").MacSpeech)(
+          config.appleLocale || "auto",
+          false,
+          tr,
+        );
+        const ready = await recognizer.ready;
+        if (requested !== epoch || client !== live || voice) {
+          recognizer.close();
+          await vad.close();
+          return;
+        }
+        if (!ready.onDevice) throw Error(tr("On-device speech unavailable."));
+        dictation = new (require("./native-dictation").NativeDictation)(
+          recognizer,
+          vad,
+          callbacks,
+        );
+      } catch (error) {
+        recognizer?.close();
+        await vad.close();
+        if (requested === epoch) throw error;
+        return;
+      }
+    } else dictation = new Dictation(speechKey, vad, callbacks);
   } else if (client.voiceReady) {
     watchEscape();
     ui("busy", true);
@@ -2288,6 +2461,7 @@ ipcMain.on("warm", async (event) => {
 ipcMain.on("command", (_, input) => {
   if (typeof input !== "string" || !input.trim()) return;
   dictation?.invalidate();
+  if (questions.pending) return answerQuestion(input);
   return submit(input);
 });
 async function submit(input, voiceMetrics, earlyResult) {
@@ -2415,8 +2589,9 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  questions.cancel();
+  speechTurn.clear();
   taskStatus?.finish();
-  narrator.stop();
   keys.clear();
   guard.reset();
   epoch++;
