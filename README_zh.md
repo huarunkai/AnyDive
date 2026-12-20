@@ -319,7 +319,7 @@ Wenzheng Chang<sup>1,5</sup>、Shuai Dong<sup>1,2,3</sup>、Caoyuan Ma<sup>1,7</
 
 <sup>1</sup> 京东 · <sup>2</sup> 上海创智学院 · <sup>3</sup> 复旦大学 · <sup>4</sup> 清华大学 · <sup>5</sup> 上海交通大学 · <sup>6</sup> 中国科学技术大学 · <sup>7</sup> 东京大学
 
-通讯邮箱：shaowenqi.6@jd.com、wangjiaqi@jd.com
+通讯邮箱：weqish@gmail.com（Wenqi Shao）
 
 感谢每一位为 AnyDive 编写代码、参与测试和完善文档的朋友。 [查看全部贡献者](https://github.com/jd-opensource/AnyDive/graphs/contributors)
 

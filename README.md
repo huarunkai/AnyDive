@@ -321,7 +321,7 @@ Wenzheng Chang<sup>1,5</sup>, Shuai Dong<sup>1,2,3</sup>, Caoyuan Ma<sup>1,7</su
 <sup>4</sup> Tsinghua University · <sup>5</sup> Shanghai Jiao Tong University<br>
 <sup>6</sup> University of Science and Technology of China · <sup>7</sup> The University of Tokyo
 
-Corresponding to: shaowenqi.6@jd.com, wangjiaqi@jd.com
+Corresponding to: weqish@gmail.com (Wenqi Shao)
 
 Thank you to everyone who contributes code, tests, and documentation to AnyDive. [View all contributors](https://github.com/jd-opensource/AnyDive/graphs/contributors)
 
