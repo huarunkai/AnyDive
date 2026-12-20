@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.4/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.5/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20macOS%20%E7%89%88-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="下载 AnyDive macOS 版"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.2/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20Windows%20x64%20%E9%A2%84%E8%A7%88%E7%89%88-2458B5?style=for-the-badge&amp;logoColor=white" alt="下载 Windows x64 预览版"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/android-v0.1.15-preview.1/AnyDive-0.1.15-android.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20Android%20%E9%A2%84%E8%A7%88%E7%89%88-14764A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="下载 AnyDive Android 预览版 APK"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/%E6%9C%BA%E5%99%A8%E4%BA%BA%E6%BC%94%E7%A4%BA-3454F5?style=for-the-badge" alt="体验机器人演示"></a>
@@ -79,16 +79,17 @@ AnyDive 把 **CUA（Computer-Use Agent，电脑操作智能体）** 和 **RUA（
 
 ## AnyDive macOS
 
-1. 下载 [macOS Preview 4 安装包（Apple 芯片）](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.4/AnyDive-mac-arm64.dmg)，核对 [SHA-256 校验值](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.4/AnyDive-mac-arm64.dmg.sha256) 后打开磁盘映像并把 **AnyDive** 拖进「应用程序」。这份开发包采用临时签名，尚未经过 Apple 公证，更新后系统可能要求重新授权。
+1. 下载 [macOS Preview 5 安装包（Apple 芯片）](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.5/AnyDive-mac-arm64.dmg)，核对 [SHA-256 校验值](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.5/AnyDive-mac-arm64.dmg.sha256) 后打开磁盘映像并把 **AnyDive** 拖进「应用程序」。这份开发包采用临时签名，尚未经过 Apple 公证，更新后系统可能要求重新授权。
 2. 进入 **Settings → Connection**。选择 **Pilot · Vision & voice**，分别配置视觉模型和语音服务。看屏需要模型支持图片和工具调用。也可以关闭语音，只用文字输入。使用 OpenAI 官方 API 时，选择 **OpenAI-compatible API**，基础地址填 `https://api.openai.com/v1`，输入自己的 API 密钥和可用的视觉模型 ID，点击 **Save changes**。在 **Preferences → Interface language** 可切换简体中文。
 3. 进入 **Permissions**，按需允许屏幕录制和辅助功能，再点 **Recheck**。前者用于看屏，后者用于键鼠操作。只有使用语音时才需要麦克风。
 4. 在悬浮栏开启 **Vision**。**Preview** 只显示计划，切到 **Control** 才会执行。试着输入「打开计算器，计算 37 × 16」，检查结果是否为 **592**。
-5. 使用 Pilot 时，选好实时语音模型后点击麦克风。悬浮栏的喇叭按钮可开关本机朗读。开口可以打断正在执行的动作，接着说「改成乘以 18」或「继续」。按一次 `Esc` 暂停，一秒内再按一次结束会话。已执行的操作不会撤销。
-6. 悬浮栏上的**波形按钮**默认开启。悬浮栏隐藏时，Mac 菜单栏会显示任务阶段和已用时间。单独显示「正在监听」时，麦克风正在等待指令。点击波形按钮或菜单栏的 AnyDive 图标可切换状态显示。
+5. 要用语音指令，在「语音输入」中选择 **Apple 本机语音** 或 Realtime 服务商。使用 Apple 本机语音时，选好语言，点「检查可用性」，按提示授予语音识别权限。点击麦克风开始说话。
+6. 如果 Pilot 追问你指的是哪一项，可以说出答案、打字或点选选项。Pilot 会重新截图再继续。点喇叭开启朗读后，可以插话说「说标题就行」。如果设备不支持回声消除，先点喇叭停止朗读再说话。按一次 `Esc` 暂停任务，一秒内再按一次结束会话。已执行的操作不会撤销。
+7. 悬浮栏上的**波形按钮**默认开启。悬浮栏隐藏时，Mac 菜单栏会显示任务阶段和已用时间。单独显示「正在监听」时，麦克风正在等待指令。点击波形按钮或菜单栏的 AnyDive 图标可切换状态显示。
 
 Pilot 默认在本机记录最近 50 个任务的指令、操作和回复。在 **Settings → History** 可以暂停记录、清空会话缓存或删除本机记录。语音开头的明确指令可能在整句结束前打开支持的应用，可在连接设置中关闭此功能。
 
-使用云端服务时，指令、任务所需的屏幕图像和开启语音后的音频会按所选配置发给服务商。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README_zh.md)。
+Apple 本机语音在 Mac 上完成转写。选择云端语音服务时，麦克风音频会发给该服务商。任务模型会收到指令（包括转写文字）和任务所需的截图。会话开始时，Pilot 还会将能识别的聚焦搜索、Raycast、输入法切换快捷键及 AnyDive 占用的按键告知模型。首次体验建议使用不含敏感信息的桌面。详见[桌面端设置与源码构建](anydive/README_zh.md)。
 
 <a id="rua-setup"></a>
 

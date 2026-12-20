@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.4/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.5/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.2/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/Windows%20x64%20Preview-2458B5?style=for-the-badge&amp;logoColor=white" alt="Download Windows x64 preview"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/android-v0.1.15-preview.1/AnyDive-0.1.15-android.apk"><img src="https://img.shields.io/badge/Android%20APK%20Preview-14764A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download AnyDive Android preview APK"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/Robot%20demos-3454F5?style=for-the-badge" alt="Explore the robot demos"></a>
@@ -79,16 +79,17 @@ See the [Windows guide](anydive/docs/windows.md) for microphone setup, capture s
 
 ## AnyDive for Mac
 
-1. Download [macOS Preview 4 for Apple silicon](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.4/AnyDive-mac-arm64.dmg) and check the [SHA-256 checksum](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.4/AnyDive-mac-arm64.dmg.sha256). Open the disk image and drag **AnyDive** into **Applications**. This development build uses an ad hoc signature and has no Apple notarization. macOS may ask for permissions again after an update.
+1. Download [macOS Preview 5 for Apple silicon](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.5/AnyDive-mac-arm64.dmg) and check the [SHA-256 checksum](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.5/AnyDive-mac-arm64.dmg.sha256). Open the disk image and drag **AnyDive** into **Applications**. This development build uses an ad hoc signature and has no Apple notarization. macOS may ask for permissions again after an update.
 2. Open **Settings → Connection**. Choose **Pilot · Vision & voice** to configure vision and speech providers separately. Vision requires image input and tool calls. You can leave voice off and type commands. To use the OpenAI API, select **OpenAI-compatible API**, set the base URL to `https://api.openai.com/v1`, and enter your API key and the ID of a vision model you can access. Click **Save changes**. To switch to Simplified Chinese, go to **Preferences → Interface language**.
 3. Under **Permissions**, allow **Screen capture** so AnyDive can see the screen and **Accessibility** so it can use the keyboard and mouse. Click **Recheck**. Only voice commands need microphone access.
 4. Turn on **Vision** in the floating bar. **Preview** shows the plan. Switch to **Control** to run it. Try “Open Calculator and multiply 37 by 16.” You should see **592**.
-5. In Pilot, select a Realtime voice model and click the microphone to speak. Use the speaker button to toggle local narration. Speak to interrupt a running action, then say “Multiply by 18 instead” or “Continue.” Press `Esc` once to pause and again within one second to end the session. Stopping leaves completed actions in place.
-6. The **pulse button** is on by default. When the floating bar hides, the Mac menu bar shows the task phase and elapsed time. **Listening** means the microphone is waiting for instructions. Toggle the display from the pulse button or the AnyDive menu.
+5. For voice commands, choose **Apple Speech** or a Realtime provider under **Voice input**. For Apple Speech, select a language, check availability and allow speech recognition when prompted. Click the microphone to speak.
+6. If Pilot asks which item you mean, speak, type or select an answer. Pilot takes a fresh screenshot before continuing. Use the speaker button to turn on narration. Try interrupting with “Just the title.” If echo cancellation is unavailable, click the speaker to stop playback before speaking. Press `Esc` once to pause a task and again within one second to end the session. Completed actions stay in place.
+7. The **pulse button** is on by default. When the floating bar hides, the Mac menu bar shows the task phase and elapsed time. **Listening** means the microphone is waiting for instructions. Toggle the display from the pulse button or the AnyDive menu.
 
 By default, Pilot keeps local records of instructions, actions and replies for up to 50 tasks. Use **Settings → History** to pause logging, reset session context or delete saved records. A clear opening phrase can launch a supported app before you finish speaking. You can turn this off in Connection settings.
 
-When you use a cloud provider, AnyDive sends it your instructions, any screen images needed for the task and, when voice is on, audio. Try it first on a desktop without sensitive information. See [desktop setup and source builds](anydive/README.md).
+Apple Speech transcribes audio on your Mac. If you choose a cloud voice provider, it receives microphone audio. Your task model receives instructions, including transcripts, and any required screenshots. At session start, Pilot also shares shortcuts it can identify for Spotlight, Raycast and input switching, plus keys reserved by AnyDive. Try it first on a desktop without sensitive information. See [desktop setup and source builds](anydive/README.md).
 
 <a id="rua-setup"></a>
 
