@@ -274,7 +274,7 @@ class Pilot {
         combined.throwIfAborted();
         const begin = performance.now();
         c.arm();
-        c.status("Looking…");
+        c.status("Looking…", "Looking");
         const revision = env.displayRevision?.();
         if (revision !== this.captureRevision) {
           if (this.captureRevision !== undefined) {
@@ -356,7 +356,7 @@ class Pilot {
           image,
         ];
         if (i % 12 === 0) this.wire.previous = null;
-        c.status("Thinking…");
+        c.status("Thinking…", "Thinking");
         const stream = new CommandStream(
           this,
           combined,
@@ -607,7 +607,10 @@ class Pilot {
         });
         if (!stream.started) this.log.push(receipt);
         this.log = this.log.slice(-12);
-        c.status(tr("Executing actions · {count}", { count: steps.length }));
+        c.status(
+          tr("Executing actions · {count}", { count: steps.length }),
+          "Executing",
+        );
         const actionStart = performance.now();
         trace("running");
         // Stop can close the client before the executor's promise settles.

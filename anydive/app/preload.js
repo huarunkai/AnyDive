@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("anydive", {
         "save",
         "settings",
         "history",
+        "taskStatus",
         "replyAudio",
         "dryRun",
         ...(process.platform === "win32" ? [] : ["vision"]),

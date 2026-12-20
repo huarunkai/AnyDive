@@ -81,6 +81,8 @@ For voice, choose OpenAI, OhMyGPT, a compatible Realtime WebSocket base URL, or 
 
 **Desktop coordinates.** With Vision on, DeepSeek and OpenAI Pilot share a line-oriented desktop DSL. Each axis uses integers from 0 to 1000 over the full selected view. For example, `click 500,500` targets the center. Crops use the same grid. Display dimensions stay local. An off-view cursor is null. Without Vision, DeepSeek text planning still uses JSON.
 
+**Live task status on Mac.** The pulse button is on by default. When the command bar hides for capture, the AnyDive menu bar icon shows the task phase and elapsed time. The timer measures duration, not completed actions. Listening alone means the microphone is waiting for another instruction. Toggle the display from the pulse button or the AnyDive menu.
+
 **Spoken replies and cache.** In realtime voice mode, click the speaker on the Mac bar to turn local narration on or off without stopping the microphone. Settings → History → Clear history & cache resets local task context, progress and usage statistics. Model settings and keys stay intact. Saved records are deleted only when you select the additional checkbox. Provider usage is unaffected.
 
 **Early actions.** In Control mode with Vision on, a finalized first clause can open the default browser, Safari, Chrome, Calendar, Notes or Calculator locally. Try “Open the browser, then search for the weather.” The rest goes to the task model after transcription. Interim captions never trigger actions. Network latency can delay confirmation. A correction cannot undo an app launch. Preview, scoped windows and paused tasks disable this shortcut. Turn it off under Connection → Pilot → Voice, early actions & playback.

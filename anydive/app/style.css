@@ -976,6 +976,7 @@ details[open] .historyMeta b:after {
 #replyAudio[aria-pressed="false"] .soundOn {
   display: none;
 }
+#command #taskStatus[aria-pressed="true"],
 #command #replyAudio[aria-pressed="true"] {
   background: light-dark(#e6efff, #233856);
   color: var(--blue);

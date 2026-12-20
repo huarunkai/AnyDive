@@ -192,6 +192,7 @@ const {
 let bar,
   overlay,
   tray,
+  taskStatus,
   live,
   dictation,
   voice = false,
@@ -441,6 +442,22 @@ const replyControl = () =>
   Boolean(
     mac && speechSource(config) && configuredSpeech(config).realtimeSpeech,
   );
+function setTaskStatus(enabled) {
+  if (!mac || typeof enabled !== "boolean") throw Error("Unavailable");
+  const next = { ...config, showTaskStatus: enabled };
+  fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+  config = next;
+  taskStatus.enabled = enabled;
+  taskStatus.refresh();
+  ui("taskStatus", enabled);
+  return enabled;
+}
+ipcMain.handle("taskStatus", (event, enabled) => {
+  checkBarSender(event);
+  const result = setTaskStatus(enabled);
+  updateTrayMenu();
+  return result;
+});
 ipcMain.handle("replyAudio", (event, enabled) => {
   checkBarSender(event);
   if (!replyControl() || typeof enabled !== "boolean")
@@ -473,6 +490,7 @@ function settings() {
   const creds = credentials(config);
   const speech = configuredSpeech(config);
   return {
+    showTaskStatus: config.showTaskStatus !== false,
     earlyVoice: config.earlyVoice !== false,
     version: app.getVersion(),
     selectedWindow: scope?.target?.name || "",
@@ -687,6 +705,7 @@ function stop(message = "") {
   live?.close();
   live = null;
   voice = busy = false;
+  taskStatus?.finish();
   visibility?.restore();
   tray?.setToolTip("AnyDive");
   globalShortcut.unregister("Escape");
@@ -695,11 +714,25 @@ function stop(message = "") {
 }
 function updateTrayMenu() {
   if (!tray) return;
+  taskStatus?.render();
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: tr("Show AnyDive"), click: show },
       ...(mac
         ? [
+            {
+              label: tr("Show task status in menu bar"),
+              type: "checkbox",
+              checked: config.showTaskStatus !== false,
+              click: (item) => {
+                try {
+                  setTaskStatus(item.checked);
+                } catch {
+                  item.checked = config.showTaskStatus !== false;
+                  ui("status", tr("Could not save settings."));
+                }
+              },
+            },
             {
               label: tr("Desktop permissions…"),
               click: () => {
@@ -739,6 +772,7 @@ function finish(message) {
   tray?.setToolTip(voice ? listeningTip() : "AnyDive");
   disarm();
   busy = false;
+  taskStatus?.finish(voice, !!live?.pilot?.pending);
   status(message);
   ui("busy", false);
   if (!voice) {
@@ -748,6 +782,7 @@ function finish(message) {
     idleTimer = setTimeout(() => {
       live?.close();
       live = null;
+      taskStatus?.finish();
     }, 90000);
   }
 }
@@ -1384,6 +1419,7 @@ function pilotEnvironment(prepare) {
       return {
         driver: windows ? windowsPilotDriver(this.firstWindow) : driver,
         postedMoves: mac,
+        ...(mac && { progress: () => taskStatus?.update("Executing") }),
         ...(windows && {
           smoothClicks: true,
           validate: scoped() ? validateScope : undefined,
@@ -1584,7 +1620,9 @@ function connect(preparedKey) {
       )
         ui("reconnect");
     },
-    status: (text) => {
+    status: (text, phase) => {
+      if (!busy) taskStatus?.start();
+      taskStatus?.update(phase);
       busy = true;
       ui("busy", true);
       watchEscape();
@@ -1860,7 +1898,13 @@ ipcMain.on("resize", (event, height, settings, mode) => {
   )
     return;
   showingSettings = settings;
-  barMode = windows ? mode : replyControl() ? "replies" : undefined;
+  barMode = windows
+    ? mode
+    : mac
+      ? replyControl()
+        ? "replies"
+        : "mac"
+      : undefined;
   const bounds = bar.getBounds();
   const area = screen.getDisplayMatching(bounds).workArea;
   const next = layout.place(area, bounds, height, settings, barMode);
@@ -2000,6 +2044,7 @@ ipcMain.handle("voice", async (_, automatic = false) => {
         turn === id &&
         epoch === token &&
         canOpen();
+      taskStatus?.start("Executing");
       const opening = (async () => {
         const start = performance.now();
         let result = "interrupted";
@@ -2027,6 +2072,7 @@ ipcMain.handle("voice", async (_, automatic = false) => {
           result = "failed";
           return false;
         } finally {
+          if (current()) taskStatus?.finish(true);
           journal?.event(row, {
             state: result,
             commands: "open " + command.name,
@@ -2178,6 +2224,7 @@ ipcMain.handle("voice", async (_, automatic = false) => {
     } catch {}
   }
   voice = true;
+  taskStatus?.finish(true);
   ui("busy", false);
   tray.setToolTip(listeningTip());
   watchEscape();
@@ -2276,6 +2323,7 @@ async function submit(input, voiceMetrics, earlyResult) {
   clearTimeout(idleTimer);
   const token = epoch;
   busy = true;
+  taskStatus?.start(step ? "Executing" : "Working");
   ui("busy", true);
   try {
     let win, name;
@@ -2367,6 +2415,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  taskStatus?.finish();
   narrator.stop();
   keys.clear();
   guard.reset();
@@ -2572,8 +2621,13 @@ else
         .resize({ width: 18, height: 18 }),
     );
     tray.setToolTip("AnyDive");
+    if (mac) {
+      const { TaskStatus } = require("./task-status");
+      taskStatus = new TaskStatus(tray, tr, config.showTaskStatus !== false);
+    }
     updateTrayMenu();
-    tray.on("click", show);
+    // macOS opens the native context menu. Focusing the bar would interrupt a task.
+    if (!mac) tray.on("click", show);
     if (windows) powerMonitor.on("lock-screen", () => stop());
     app.on("activate", show);
     app.on("second-instance", (_, argv) => {

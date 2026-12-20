@@ -68,7 +68,34 @@ $("replyAudio").onclick = async () => {
     button.disabled = false;
   }
 };
+function showTaskStatus() {
+  const button = $("taskStatus");
+  button.hidden = prefs?.platform !== "darwin";
+  if (button.hidden) return;
+  const on = prefs.showTaskStatus !== false;
+  button.setAttribute("aria-pressed", String(on));
+  button.setAttribute("aria-label", tr("Show task status in menu bar"));
+  button.title = tr(
+    on ? "Hide task status in menu bar" : "Show task status in menu bar",
+  );
+}
+$("taskStatus").onclick = async () => {
+  const button = $("taskStatus");
+  button.disabled = true;
+  try {
+    prefs.showTaskStatus = await anydive.invoke(
+      "taskStatus",
+      !prefs.showTaskStatus,
+    );
+    showTaskStatus();
+  } catch (error) {
+    fail(error);
+  } finally {
+    button.disabled = false;
+  }
+};
 function refresh() {
+  showTaskStatus();
   showReplyMode();
   const text = !!input.value.trim();
   const textOnly =
@@ -313,6 +340,12 @@ async function media(kind, arg) {
 }
 anydive.on("ui", async (name, data) => {
   switch (name) {
+    case "taskStatus":
+      if (prefs) {
+        prefs.showTaskStatus = data;
+        showTaskStatus();
+      }
+      break;
     case "desktopPermissions":
       await desktopPermissions(data === true);
       break;
