@@ -175,7 +175,9 @@ test("window coordinates, occlusion, movement, foreground and handle reuse", asy
   cap.select(1);
   const frame = await cap.frame(null, new AbortController().signal);
   assert.deepEqual(frame.meta.cursor, [600, 200]);
-  assert.deepEqual(frame.meta.screens, [[1, 1000, 500]]);
+  assert.deepEqual(frame.meta.displays, [1]);
+  assert.equal(frame.meta.coordinate_system, "normalized_1000");
+  assert(!("screens" in frame.meta));
   assert.deepEqual(scope.check({ x: -600, y: 100 }), rect);
   assert.throws(() => scope.check({ x: -601, y: 100 }));
   assert.throws(() => scope.check({ x: -600, y: 500 }));

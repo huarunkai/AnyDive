@@ -1,0 +1,242 @@
+async function showControlHistory(operation) {
+  const zh = uiLanguage.startsWith("zh");
+  const word = (cn, en) => (zh ? cn : en);
+  const rows = $("historyRows");
+  const add = (parent, tag, value = "", cls = "") => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = value;
+    parent.append(el);
+    return el;
+  };
+  const names = {
+    done: ["已结束", "Finished"],
+    request: ["发给视觉模型", "Vision request"],
+    running: ["运行中", "Running"],
+    answer: ["回复", "Reply"],
+    failed: ["失败", "Failed"],
+    preview: ["预览", "Preview"],
+    interrupted: ["中断", "Interrupted"],
+    paused: ["已暂停", "Paused"],
+    retry: ["重试", "Retry"],
+    executed: ["已执行", "Executed"],
+    replan: ["重新规划", "Replan"],
+    rejected: ["未通过", "Rejected"],
+    unverified: ["待核实", "Unverified"],
+  };
+  const state = (s) => (names[s] ? word(...names[s]) : s);
+  const elapsed = (ms) =>
+    ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s";
+  const stamp = (time) =>
+    new Date(time).toLocaleTimeString(zh ? "zh-CN" : "en-GB", {
+      hour12: false,
+    });
+  const join = (fields) => fields.filter(Boolean).join(" · ");
+  const toggle = $("recordToggle"),
+    clear = $("clearHistory");
+  const panel = $("cachePanel"),
+    notice = $("cacheNotice"),
+    remove = $("deleteRecords"),
+    confirm = $("confirmClear");
+  panel.hidden = notice.hidden = true;
+  try {
+    toggle.disabled = clear.disabled = true;
+    const data = await anydive.invoke("history", operation);
+    if (page !== "History") return;
+    $("historyTitle").textContent =
+      word("控制记录", "Pilot history") + "  " + data.rows.length;
+    $("historyNote").textContent = join([
+      data.durable
+        ? word("本机加密保存最近 50 条", "Last 50 tasks encrypted on this Mac")
+        : word("仅本次运行可见", "In memory only"),
+      word(
+        "含指令、动作和回复，不存音频或截图",
+        "Includes instructions, actions and replies. No audio or screenshots.",
+      ),
+    ]);
+    toggle.disabled = false;
+    clear.disabled = false;
+    if (operation === "cache" || operation === "clear") {
+      prefs.performance = [];
+      $("pilotStats").textContent = tr(
+        "Complete a vision task to see statistics.",
+      );
+      notice.textContent =
+        operation === "clear"
+          ? word(
+              "已清空会话缓存和本机控制记录",
+              "Session cache and saved records cleared.",
+            )
+          : word(
+              "已清空会话缓存，保留本机控制记录",
+              "Session cache cleared. Saved records kept.",
+            );
+      notice.hidden = false;
+    }
+    toggle.textContent = data.enabled
+      ? word("暂停记录", "Pause logging")
+      : word("恢复记录", "Resume logging");
+    toggle.onclick = () => showControlHistory(!data.enabled);
+    clear.textContent = word("清空历史缓存", "Clear history & cache");
+    clear.setAttribute("aria-controls", "cachePanel");
+    clear.setAttribute("aria-expanded", "false");
+    const hide = () => {
+      panel.hidden = true;
+      clear.setAttribute("aria-expanded", "false");
+      clear.focus();
+    };
+    clear.onclick = () => {
+      if (!panel.hidden) return hide();
+      notice.hidden = true;
+      $("cacheTitle").textContent = word("重置会话", "Reset session");
+      $("cacheInfo").textContent = word(
+        "清除对话上下文、操作进度和用量统计。模型设置和密钥会保留。",
+        "Clear context, task progress and usage statistics. Keep model settings and keys.",
+      );
+      remove.checked = false;
+      $("deleteLabel").textContent = word(
+        "同时永久删除本机控制记录",
+        "Also permanently delete saved records",
+      );
+      $("cancelClear").textContent = word("取消", "Cancel");
+      $("cancelClear").onclick = hide;
+      remove.onchange = () => {
+        confirm.textContent = remove.checked
+          ? word("清空并删除记录", "Clear and delete records")
+          : word("清空缓存", "Clear cache");
+        confirm.classList.toggle("danger", remove.checked);
+      };
+      remove.onchange();
+      confirm.onclick = () =>
+        showControlHistory(remove.checked ? "clear" : "cache");
+      panel.hidden = false;
+      clear.setAttribute("aria-expanded", "true");
+      $("cancelClear").focus();
+    };
+    rows.replaceChildren();
+    if (!data.rows.length)
+      add(
+        rows,
+        "p",
+        data.enabled
+          ? word(
+              "使用 Pilot 后，在这里查看每一步。",
+              "Your next Pilot task will appear here.",
+            )
+          : word("记录已暂停", "Logging paused"),
+        "historyEmpty",
+      );
+    for (const row of data.rows) {
+      const box = add(rows, "details"),
+        title = add(box, "summary");
+      const tokens = row.events.reduce((n, e) => n + e.tokens, 0);
+      const count = row.events.reduce((n, e) => n + (e.completed || 0), 0);
+      const when = new Date(row.time);
+      const time =
+        when.getMonth() + 1 + "/" + when.getDate() + " " + stamp(row.time);
+      const head = add(
+        title,
+        "div",
+        join([
+          time,
+          row.source === "voice" ? word("语音", "Voice") : word("文字", "Text"),
+        ]),
+        "historyMeta",
+      );
+      add(head, "b", state(row.state), row.state);
+      add(
+        title,
+        "strong",
+        row.input || word("未收到有效转写", "No transcript"),
+      );
+      add(
+        title,
+        "div",
+        join([
+          row.model,
+          row.elapsed != null && elapsed(row.elapsed),
+          count ? count + word(" 步", count === 1 ? " step" : " steps") : "",
+          tokens
+            ? (row.events.some((e) => e.estimated) ? "≈" : "") +
+              tokens +
+              " tokens"
+            : "",
+        ]),
+        "historyMeta",
+      );
+      const body = add(box, "div", "", "historyBody");
+      if (row.input.length > 26) add(body, "p", row.input);
+      if (row.voiceModel) add(body, "small", row.voiceModel);
+      if (row.voice) {
+        const v = row.voice;
+        add(
+          body,
+          "div",
+          join([
+            v.segments +
+              word(" 段", v.segments === 1 ? " segment" : " segments"),
+            word("首字 ", "First caption ") + elapsed(v.caption),
+            word("语音总计 ", "Speech ") + elapsed(v.total),
+            v.reconnects && word("重连 ", "Reconnects ") + v.reconnects,
+          ]),
+        );
+        for (const r of v.retries)
+          add(
+            body,
+            "p",
+            "#" + r.part + " · " + state("retry") + " · " + tr(r.reason),
+          );
+      }
+      if (row.truncated)
+        add(body, "p", word("仅显示最后 80 条事件", "Last 80 events shown"));
+      for (const e of row.events) {
+        const part = add(body, "div", "", "historyEvent");
+        add(
+          part,
+          "b",
+          join([
+            stamp(e.time),
+            e.frame != null && "#" + e.frame,
+            state(e.state),
+            e.requested != null &&
+              (e.state === "executed" ? "" : word("执行 ", "Executed ")) +
+                e.completed +
+                "/" +
+                e.requested,
+            e.elapsed != null && elapsed(e.elapsed),
+            e.tokens && (e.estimated ? "≈" : "") + e.tokens + " tokens",
+          ]),
+          e.state,
+        );
+        if (e.commands) add(part, "pre", e.commands);
+        if (e.partial)
+          add(
+            part,
+            "p",
+            word("已输入字符数 ", "Characters entered ") + e.partial,
+          );
+        if (e.discarded)
+          add(part, "p", word("已丢弃 ", "Discarded ") + e.discarded);
+        if (e.detail)
+          add(
+            part,
+            "p",
+            join([e.line && word("行 ", "Line ") + e.line, e.detail]),
+          );
+        if (e.answer && e.answer !== row.result) add(part, "p", e.answer);
+      }
+      if (row.result) add(body, "p", row.result, "historyResult");
+    }
+  } catch {
+    rows.replaceChildren();
+    add(
+      rows,
+      "p",
+      word(
+        "无法读取或修改记录，请重新打开设置。",
+        "Could not access history. Reopen settings.",
+      ),
+    );
+  }
+  resizeBar();
+}

@@ -297,3 +297,24 @@ for (const Provider of [OpenRouter, Vercel]) {
     },
   );
 }
+test("OhMyGPT repeated empty stop events preserve usage but cannot append output", async () => {
+  const first = delta({ content: "red" }) + delta({}, "stop");
+  const usage = event({ choices: [], usage: { total_tokens: 8 } });
+  let total;
+  const read = (s) =>
+    readMessage(
+      response(first + s + usage),
+      null,
+      null,
+      "OhMyGPT",
+      (u) => (total = u.total_tokens),
+    );
+  assert.equal((await read(delta({}, "stop").repeat(3))).content, "red");
+  assert.equal(total, 8);
+  for (const extra of [
+    delta({ content: "more" }, "stop"),
+    delta(calls(tool(args)), "stop"),
+    delta({}, "length"),
+  ])
+    await assert.rejects(read(extra), /invalid response/);
+});

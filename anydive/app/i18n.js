@@ -410,10 +410,24 @@ const simplifiedChinese = {
   "OpenAI voice failed. Check your API key, quota and model access.":
     "OpenAI 实时转写失败，请检查密钥、额度和模型权限。",
   "Voice reconnected · Please repeat": "实时语音已恢复 · 请重说",
+  "Retrying speech segment…": "正在重新识别语音片段…",
+  "Voice response incomplete.": "语音模型没有完成转写。",
+  "Invalid transcript format.": "语音模型返回的转写格式不正确。",
+  "Empty transcript.": "这一段未识别到文字。",
+  "Empty or invalid transcript.": "转写为空或格式异常。",
+  "Transcript too long.": "转写文本过长。",
+  "Please repeat the remaining instruction.": "请重说剩余指令。",
+  "Please repeat the full instruction.": "请重说完整指令。",
+  "default browser": "默认浏览器",
+  "Could not open the app.": "未能打开应用。",
   "No clear transcript. Please repeat.": "没听清，请重说",
   "Audio processing fell behind. Microphone stopped.":
     "语音处理跟不上，已停止收音。",
   "Local speech detection failed.": "本地语音检测失败。",
+  History: "控制记录",
+  "Spoken replies": "语音回复",
+  "Spoken replies on · Click to mute": "语音回复已开启 · 点击静音",
+  "Spoken replies off · Click to unmute": "语音回复已关闭 · 点击开启",
   "Read replies aloud on this device": "在本机朗读回复",
   "Speak to interrupt. Headphones help prevent feedback.":
     "开口即可打断朗读。建议戴耳机以减少回声。",
@@ -549,6 +563,27 @@ const simplifiedChinese = {
   "Thinking…": "思考中…",
   "DeepSeek receives typed requests. Vision also sends main display images during tasks, including previews. No audio. The key stays in memory until you switch providers or quit.":
     "DeepSeek 接收文字指令。开启「看屏」后，任务和预览还会发送主屏幕截图。不会发送音频。密钥仅保留在内存中，切换服务商或退出时清除。",
+  "Enter the OhMyGPT key in Settings.":
+    "请在设置中输入本次会话的 OhMyGPT 密钥。",
+  "Check your Realtime model and URL.": "请检查实时语音模型和接口地址。",
+  "Voice key rejected. Check the selected provider.":
+    "语音密钥未通过验证，请核对供应商。",
+  "Check voice billing and credits.": "请检查语音服务余额。",
+  "Voice access denied. Check model access.":
+    "语音访问被拒绝，请检查模型权限。",
+  "Realtime endpoint or model not found.": "找不到实时语音接口或模型。",
+  "This URL does not accept Realtime connections.":
+    "该地址不支持实时语音连接。",
+  "WebSocket upgrade failed.": "无法建立实时连接。",
+  "Voice rate limit or quota reached.": "语音服务达到频率或额度上限。",
+  "Voice connection reset. Check the network or change endpoints.":
+    "语音连接被重置，请检查网络或切换线路。",
+  "Voice connection timed out. Check the network or change endpoints.":
+    "语音连接超时，请检查网络或切换线路。",
+  "Could not resolve the voice host.": "无法解析语音服务地址。",
+  "Voice server refused the connection.": "语音服务拒绝连接。",
+  "Voice disconnected. Check the endpoint and network.":
+    "语音已断开，请检查接口和网络。",
   "Enter a DeepSeek key in Settings for this session.":
     "请在设置里输入本次会话的 DeepSeek 密钥。",
   "In memory for this session": "已保存在本次会话内存中",

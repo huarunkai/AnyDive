@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.2/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
+  <a href="https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.3/AnyDive-mac-arm64.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-151C2C?style=for-the-badge&amp;logo=apple&amp;logoColor=white" alt="Download AnyDive for macOS"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/windows-v0.1.0-preview.2/AnyDive-0.1.0-win-x64-Setup.exe"><img src="https://img.shields.io/badge/Windows%20x64%20Preview-2458B5?style=for-the-badge&amp;logoColor=white" alt="Download Windows x64 preview"></a>
   <a href="https://github.com/jd-opensource/AnyDive/releases/download/android-v0.1.15-preview.1/AnyDive-0.1.15-android.apk"><img src="https://img.shields.io/badge/Android%20APK%20Preview-14764A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download AnyDive Android preview APK"></a>
   <a href="#rua-setup"><img src="https://img.shields.io/badge/Robot%20demos-3454F5?style=for-the-badge" alt="Explore the robot demos"></a>
@@ -79,11 +79,13 @@ See the [Windows guide](anydive/docs/windows.md) for microphone setup, capture s
 
 ## AnyDive for Mac
 
-1. Download the [macOS disk image](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.2/AnyDive-mac-arm64.dmg). Open the disk image and drag **AnyDive** into **Applications**. This development build uses an ad hoc signature and has no Apple notarization. macOS may ask for permissions again after an update.
-2. Open **Settings → Connection**. To use the OpenAI API, select **OpenAI-compatible API**, set the base URL to `https://api.openai.com/v1`, and enter your API key and the ID of a vision model you can access. Click **Save changes**. To switch to Simplified Chinese, go to **Preferences → Interface language**.
+1. Download [macOS Preview 3 for Apple silicon](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.3/AnyDive-mac-arm64.dmg) and check the [SHA-256 checksum](https://github.com/jd-opensource/AnyDive/releases/download/macos-v0.1.0-preview.3/AnyDive-mac-arm64.dmg.sha256). Open the disk image and drag **AnyDive** into **Applications**. This development build uses an ad hoc signature and has no Apple notarization. macOS may ask for permissions again after an update.
+2. Open **Settings → Connection**. Choose **Pilot · Vision & voice** to configure vision and speech providers separately. Vision requires image input and tool calls. You can leave voice off and type commands. To use the OpenAI API, select **OpenAI-compatible API**, set the base URL to `https://api.openai.com/v1`, and enter your API key and the ID of a vision model you can access. Click **Save changes**. To switch to Simplified Chinese, go to **Preferences → Interface language**.
 3. Under **Permissions**, allow **Screen capture** so AnyDive can see the screen and **Accessibility** so it can use the keyboard and mouse. Click **Recheck**. Only voice commands need microphone access.
 4. Turn on **Vision** in the floating bar. **Preview** shows the plan. Switch to **Control** to run it. Try “Open Calculator and multiply 37 by 16.” You should see **592**.
-5. For a conversation, enable **OpenAI realtime voice** and click the microphone. Speak to interrupt a running action, then say “Multiply by 18 instead” or “Continue.” Press `Esc` once to pause and again within one second to end the session. Stopping leaves completed actions in place.
+5. In Pilot, select a Realtime voice model and click the microphone to speak. Use the speaker button to toggle local narration. Speak to interrupt a running action, then say “Multiply by 18 instead” or “Continue.” Press `Esc` once to pause and again within one second to end the session. Stopping leaves completed actions in place.
+
+By default, Pilot keeps local records of instructions, actions and replies for up to 50 tasks. Use **Settings → History** to pause logging, reset session context or delete saved records. A clear opening phrase can launch a supported app before you finish speaking. You can turn this off in Connection settings.
 
 When you use a cloud provider, AnyDive sends it your instructions, any screen images needed for the task and, when voice is on, audio. Try it first on a desktop without sensitive information. See [desktop setup and source builds](anydive/README.md).
 

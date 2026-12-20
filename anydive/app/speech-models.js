@@ -10,6 +10,37 @@ const realtime = [
   "gpt-realtime",
   "gpt-realtime-mini",
 ];
+// Gateway model IDs are scoped to Pilot on macOS.
+// The official model allowlist never resolves to a third-party host.
+const gatewayVoiceModel = "openai/gpt-realtime-2.1-mini";
+const gatewayVoices = [
+  gatewayVoiceModel,
+  "openai/gpt-realtime-2.1",
+  "openai/gpt-realtime-2",
+  "openai/gpt-realtime-1.5",
+  "openai/gpt-realtime",
+  "openai/gpt-realtime-mini",
+];
+function customVoiceRoute(base, model) {
+  const url = require("./gateway-url")
+    .normalizeBaseUrl(
+      String(base || "")
+        .trim()
+        .replace(/^wss:/i, "https:")
+        .replace(/^ws:/i, "http:"),
+    )
+    .replace(/\/realtime$/, "");
+  if (
+    typeof model !== "string" ||
+    !/^[-a-zA-Z0-9_./:@+]{1,180}$/.test(model) ||
+    /^sk-/i.test(model)
+  )
+    throw Error("Enter a Realtime model ID.");
+  return { base: url, model };
+}
+function deepSeekSpeechModel(value) {
+  return gatewayVoices.includes(value) ? value : speechModel(value);
+}
 const speechModels = { transcription, realtime };
 function speechModel(value) {
   return transcription.includes(value) || realtime.includes(value)
@@ -34,9 +65,15 @@ function speechError(error) {
     return "OpenAI API quota reached. Check your Realtime project limits.";
   return null;
 }
-function speechSession(value) {
-  const model = speechModel(value);
-  const conversation = realtime.includes(model);
+function speechSession(value, line = "cdn", custom = null) {
+  const model = custom ? custom.model : deepSeekSpeechModel(value);
+  const gateway = !custom && gatewayVoices.includes(model);
+  const origin = custom
+    ? customVoiceRoute(custom.base, model).base
+    : gateway
+      ? require("./pilot/routes").gatewayLine(line)
+      : "https://api.openai.com/v1";
+  const conversation = !!custom || gateway || realtime.includes(model);
   const input = {
     format: { type: "audio/pcm", rate: 24000 },
     turn_detection: null,
@@ -57,7 +94,8 @@ function speechSession(value) {
   return {
     conversation,
     url:
-      "wss://api.openai.com/v1/realtime?" +
+      origin.replace(/^http/, "ws") +
+      "/realtime?" +
       (conversation
         ? "model=" + encodeURIComponent(model)
         : "intent=transcription"),
@@ -78,6 +116,10 @@ function transcribeItem(id) {
   };
 }
 module.exports = {
+  gatewayVoiceModel,
+  gatewayVoices,
+  customVoiceRoute,
+  deepSeekSpeechModel,
   voicePreferences,
   speechModels,
   speechModel,

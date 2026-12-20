@@ -94,6 +94,15 @@ function readKey(id, config, storage, env = process.env) {
   const secret = storage.decryptString(Buffer.from(value, "base64"));
   return boundKey(id, config, secret);
 }
+// Never reuse the DeepSeek or arbitrary gateway credential for speech.
+function deepSeekVoiceKey(config, storage, temporary, env = process.env) {
+  if (temporary) return temporary;
+  const api = readKey("api", config, storage, env);
+  if (api) return api;
+  return config.customBaseUrl === openAIBase
+    ? readKey("custom", config, storage, env)
+    : "";
+}
 function boundKey(id, config, secret) {
   if (id !== "custom") return secret;
   const prefix = config.customBaseUrl + "\n";
@@ -259,6 +268,7 @@ function routerModels(data) {
     );
 }
 module.exports = {
+  deepSeekVoiceKey,
   availableKey,
   modelSettings,
   credentials,

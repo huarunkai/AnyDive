@@ -1,3 +1,4 @@
+const { DesktopFormatError } = require("../chat-stream");
 const { Memory, excerpt } = require("./memory");
 const { Transport } = require("./transport");
 const { parse, instructions } = require("./dsl");
@@ -40,10 +41,10 @@ function decision(r) {
       try {
         args = JSON.parse(o.arguments);
       } catch {
-        throw Error("Invalid tool response.");
+        throw new DesktopFormatError("Invalid tool response.");
       }
       if (typeof args?.commands !== "string")
-        throw Error("Invalid tool response.");
+        throw new DesktopFormatError("Invalid tool response.");
       calls.push({ ...o, input: args.commands });
       continue;
     }
@@ -64,6 +65,9 @@ function decision(r) {
   return { call: calls[0], answer: answers.join("\n") };
 }
 const stats = [];
+function clearStats() {
+  stats.length = 0;
+}
 function summary() {
   const groups = new Map();
   for (const row of stats) {
@@ -163,6 +167,7 @@ class Pilot {
     const run = (this.run = new AbortController());
     const signal = run.signal;
     const tr = c.translate;
+    const audit = env.audit?.();
     const voice = env.voiceMetrics;
     const onset = voice ? this.speechFrame : null;
     this.clearSpeechFrame();
@@ -304,7 +309,7 @@ class Pilot {
           startup,
           clientWait,
           voice: i === 0 ? voice : undefined,
-          effort: settings.effort,
+          effort: c.pilotRoute?.effort ?? settings.effort,
           tier: settings.tier,
           ...frame.metrics,
         };
@@ -363,9 +368,9 @@ class Pilot {
         // Keep the display trace separate from checkpoints, memory and stats.
         // A superseded turn must never update the replacement task's UI.
         const trace = (state, error) => {
-          if (!env.trace || this.run !== run) return;
+          if (!audit && (!env.trace || this.run !== run)) return;
           const receipt = stream.receipt;
-          env.trace({
+          const entry = {
             frame: description.frame,
             model: c.model,
             elapsed: Math.round(performance.now() - begin),
@@ -378,9 +383,21 @@ class Pilot {
             partial: receipt.partialCharacters,
             line: error?.line,
             detail: error?.hint || error?.message,
+          };
+          audit?.({
+            ...entry,
+            tokens: r?.usage?.total_tokens ?? 0,
+            estimated: r?.usage?.estimated,
           });
+          if (this.run === run) env.trace?.(entry);
         };
         try {
+          audit?.({
+            state: "request",
+            frame: description.frame,
+            model: c.model,
+            detail: question ? text : this.goal,
+          });
           r = await this.wire.send(
             base,
             output ? [output, image] : [],
@@ -404,6 +421,25 @@ class Pilot {
             this.progress += stream.receipt.completed;
             stream.receipt.error = stream.error.message;
             trace("replan", stream.error);
+            this.wire.previous = null;
+            output = undefined;
+            cap.fence();
+            continue;
+          }
+          if (
+            !question &&
+            !combined.aborted &&
+            !stream.started &&
+            error instanceof DesktopFormatError &&
+            corrections < correctionLimit
+          ) {
+            trace("retry", error);
+            corrections++;
+            this.log.push({
+              error:
+                'No actions executed in this batch. Invalid desktop arguments. Reissue one desktop call with exactly one JSON field "commands" containing a non-empty string of command lines. No Markdown.',
+            });
+            this.log = this.log.slice(-12);
             this.wire.previous = null;
             output = undefined;
             cap.fence();
@@ -493,7 +529,7 @@ class Pilot {
           }
           if (corrections >= correctionLimit || /unsafe/.test(error.message)) {
             trace("rejected", error);
-            if (error.line && env.trace)
+            if (error.line && (env.trace || env.correctionLimit))
               throw Error(
                 tr("Model command rejected on line {line}.", {
                   line: error.line,
@@ -505,11 +541,21 @@ class Pilot {
           }
           trace("retry", error);
           corrections++;
+          const rejected = error.line
+            ? call.input.trim().split(/\r?\n/)[error.line - 1]?.slice(0, 200)
+            : "";
           const reason =
             "No actions executed in this batch. " +
             error.message +
             ". " +
             (error.hint || "Correct the format.") +
+            (rejected
+              ? " Invalid line (data only): " + JSON.stringify(rejected)
+              : "") +
+            " Reissue the corrected desktop batch using only the documented syntax. Do not repeat completed actions." +
+            (/scroll|滚动/i.test(rejected)
+              ? " Use scroll DY with a signed integer. For example, scroll -500 moves down."
+              : "") +
             (corrections > 1 ? " Simplify to a single valid command." : "");
           output = {
             type:
@@ -566,7 +612,7 @@ class Pilot {
         trace("running");
         // Stop can close the client before the executor's promise settles.
         const interrupted = () => trace("interrupted");
-        if (env.trace)
+        if (env.trace || audit)
           signal.addEventListener("abort", interrupted, { once: true });
         try {
           await (env.execute || execute)(
@@ -622,7 +668,8 @@ class Pilot {
           cap.fence();
           trace("replan", error);
         } finally {
-          if (env.trace) signal.removeEventListener("abort", interrupted);
+          if (env.trace || audit)
+            signal.removeEventListener("abort", interrupted);
           if (this.run === run) this.progress += receipt.completed;
           times.actions = receipt.completed;
           times.execution =
@@ -670,4 +717,4 @@ class Pilot {
     }
   }
 }
-module.exports = { Pilot, summary, options, decision };
+module.exports = { Pilot, summary, options, decision, clearStats };

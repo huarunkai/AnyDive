@@ -128,22 +128,25 @@ class Capture {
     const point = this.screen.getCursorScreenPoint(),
       b = this.display.bounds;
     const time = Math.round(performance.now());
-    const cursor = [
-      Math.round((1000 * (point.x - b.x)) / b.width),
-      Math.round((1000 * (point.y - b.y)) / b.height),
-    ];
-    const screens = this.displays().map((d, i) => [
-      i + 1,
-      d.bounds.width,
-      d.bounds.height,
-    ]);
+    // Do not report coordinates from a different display or outside a scoped window.
+    const dx = point.x - b.x,
+      dy = point.y - b.y;
+    const cursor =
+      dx >= 0 && dy >= 0 && dx < b.width && dy < b.height
+        ? [
+            Math.round((1000 * dx) / b.width),
+            Math.round((1000 * dy) / b.height),
+          ]
+        : null;
+    const displayIds = this.displays().map((_, i) => i + 1);
     return {
       images,
       meta: {
         time,
         frameTime: Math.round(time - full.age),
         display: this.index,
-        screens,
+        displays: displayIds,
+        coordinate_system: "normalized_1000",
         cursor,
         crop: region?.w ? [region.x, region.y, region.w, region.h] : undefined,
       },

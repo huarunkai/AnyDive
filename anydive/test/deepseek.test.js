@@ -390,3 +390,108 @@ test("Autonomous DeepSeek can continue past 20 rounds with a new image on every 
   assert.equal(actions, 21);
   assert.equal(frames, 22);
 });
+
+test("DeepSeek speech uses separate OpenAI credentials, never a gateway or task key", () => {
+  const { deepSeekVoiceKey } = require("../app/providers");
+  const storage = { decryptString: (b) => b.toString() };
+  const config = {
+    customBaseUrl: "https://elsewhere.invalid/v1",
+    customSecret: Buffer.from("https://elsewhere.invalid/v1\nother").toString(
+      "base64",
+    ),
+  };
+  assert.equal(
+    deepSeekVoiceKey(config, storage, "", { DEEPSEEK_API_KEY: "ds" }),
+    "",
+  );
+  assert.equal(
+    deepSeekVoiceKey(config, storage, "", { OPENAI_API_KEY: "voice" }),
+    "voice",
+  );
+  assert.equal(
+    deepSeekVoiceKey(config, storage, "new", { OPENAI_API_KEY: "voice" }),
+    "new",
+  );
+  config.customBaseUrl = "https://api.openai.com/v1";
+  assert.equal(deepSeekVoiceKey(config, storage, "", {}), "");
+  config.customSecret = Buffer.from(
+    config.customBaseUrl + "\nofficial",
+  ).toString("base64");
+  assert.equal(deepSeekVoiceKey(config, storage, "", {}), "official");
+});
+
+test("Same-gateway mode explicitly routes both text and Pilot to the pinned Flash model", async () => {
+  const { DeepSeekTransport, gatewayModel } = require("../app/deepseek");
+  let count = 0;
+  async function req(url, init) {
+    count++;
+    assert.equal(url, "https://apic1.ohmycdn.com/v1/chat/completions");
+    assert.equal(init.headers.Authorization, "Bearer fixture-gateway");
+    assert.equal(init.redirect, "error");
+    const body = JSON.parse(init.body);
+    assert.equal(body.model, "deepseek/deepseek-v4.1-flash-1214");
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: body.tools ? "ok" : JSON.stringify({ answer: "text-ok" }),
+          },
+        },
+      ],
+    });
+  }
+  const ctrl = new AbortController();
+  const wire = new DeepSeekTransport("fixture-gateway", req, true);
+  assert.equal(wire.model, gatewayModel);
+  await wire.send({ model: "ignored" }, [], () => [], ctrl.signal, {});
+  assert.equal(
+    (await query("fixture-gateway", "test", ctrl.signal, req, true)).answer,
+    "text-ok",
+  );
+  assert.equal(count, 2);
+});
+test("Terra is gateway-only for Pilot and text tasks", async () => {
+  const {
+    DeepSeekTransport,
+    terraModel,
+    gatewayModel,
+  } = require("../app/deepseek");
+  const signal = new AbortController().signal;
+  assert.equal(
+    new DeepSeekTransport("fixture", fetch, false, terraModel).model,
+    "deepseek-flash",
+  );
+  assert.equal(
+    new DeepSeekTransport("fixture", fetch, true, "unknown").model,
+    gatewayModel,
+  );
+  const req = async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(url, "https://apic1.ohmycdn.com/v1/chat/completions");
+    assert.equal(body.model, "openai/gpt-6.1-terra");
+    assert.equal(body.thinking, undefined);
+    assert.equal(body.max_tokens, undefined);
+    assert.equal(body.max_completion_tokens, 4096);
+    assert.equal(body.reasoning_effort, "low");
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: body.tools ? "ok" : JSON.stringify({ answer: "ok" }),
+          },
+        },
+      ],
+    });
+  };
+  await new DeepSeekTransport("fixture", req, true, terraModel).send(
+    {},
+    [],
+    () => [],
+    signal,
+    {},
+  );
+  assert.equal(
+    (await query("fixture", "test", signal, req, true, terraModel)).answer,
+    "ok",
+  );
+});

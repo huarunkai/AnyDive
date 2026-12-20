@@ -41,9 +41,39 @@ function syncResponse() {
     !$("answer").textContent ||
     (listeningMessage && voice && !$("identity").hidden);
 }
+function showReplyMode() {
+  const button = $("replyAudio");
+  button.hidden = !prefs?.replyControl;
+  if (button.hidden) return;
+  const on = prefs.speakReplies === true;
+  button.setAttribute("aria-pressed", String(on));
+  button.setAttribute("aria-label", tr("Spoken replies"));
+  button.title = tr(
+    on
+      ? "Spoken replies on · Click to mute"
+      : "Spoken replies off · Click to unmute",
+  );
+}
+$("replyAudio").onclick = async () => {
+  const button = $("replyAudio");
+  button.disabled = true;
+  try {
+    const on = await anydive.invoke("replyAudio", !prefs.speakReplies);
+    prefs.speakReplies = on;
+    $("pilotSpeak").checked = $("speakReplies").checked = on;
+    showReplyMode();
+  } catch (error) {
+    fail(error);
+  } finally {
+    button.disabled = false;
+  }
+};
 function refresh() {
+  showReplyMode();
   const text = !!input.value.trim();
-  const textOnly = prefs?.provider === "deepseek";
+  const textOnly =
+    prefs?.provider === "deepseek" &&
+    !(prefs.platform === "darwin" && prefs.deepseekRealtime);
   const vision = $("vision");
   if (vision) {
     vision.hidden = !prefs?.visionProvider;
@@ -185,7 +215,7 @@ $("command").onsubmit = async (e) => {
     input.value = "";
     refresh();
   } else if (voice) anydive.send("stop");
-  else if (prefs?.provider !== "deepseek") await beginVoice();
+  else if (!$("go").disabled) await beginVoice();
 };
 async function beginVoice(automatic = false) {
   const requested = version;

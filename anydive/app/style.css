@@ -635,3 +635,387 @@ footer button {
   padding: 10px;
   border-radius: 9px;
 }
+#pilotModels {
+  --accent: var(--blue);
+  margin-top: 12px;
+}
+.modelCard {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 3%, var(--surface));
+  padding: 11px 12px;
+  margin-top: 10px;
+}
+.voiceCard {
+  --accent: light-dark(#007767, #65decb);
+}
+.modelHeading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.modelHeading svg {
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  width: 19px;
+  height: 19px;
+}
+.modelHeading small {
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 11.5px;
+}
+.modelPair {
+  display: grid;
+  grid-template-columns: minmax(0, 39fr) minmax(0, 61fr);
+  gap: 10px;
+}
+.modelPair label {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 8px 0 0;
+  min-width: 0;
+}
+.modelPair select {
+  display: block;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  width: 100%;
+  font: 500 13px system-ui;
+  padding: 7px 5px;
+  margin-top: 3px;
+}
+.modelPair select:disabled {
+  opacity: 0.58;
+}
+#pilotModels :is(input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#pilotModels .pilotKey,
+#pilotModels #keyLabel {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+#pilotModels input[type="password"] {
+  margin-top: 4px;
+  font: 400 13px system-ui;
+  padding: 7px 9px;
+  background: var(--surface);
+}
+#pilotModels #getKey {
+  margin-top: 8px;
+}
+#gatewayVoiceField {
+  padding: 0 3px;
+}
+#gatewayInfo {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+#pilotRead {
+  margin: 10px 3px 0;
+  font-weight: 500;
+}
+#pilotSpeak {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+}
+#settings:has(#connectionPage:not([hidden]) #pilotModels:not([hidden])) {
+  padding-top: 12px;
+  scroll-padding-bottom: 70px;
+  max-height: 618px;
+}
+#settings:has(#connectionPage:not([hidden]) #pilotModels:not([hidden]))
+  #subtitle {
+  display: none;
+}
+#settings:has(#connectionPage:not([hidden]) #pilotModels:not([hidden])) nav {
+  margin: 12px 0 6px;
+}
+#settings:has(#pilotModels:not([hidden])) footer {
+  background: light-dark(#fafcff, #171c27);
+  padding: 9px 0;
+}
+
+#pilotExtras summary {
+  font-size: 13px;
+  color: var(--blue);
+  font-weight: 500;
+  margin: 5px 2px 0;
+}
+#pilotExtras[open] {
+  padding-bottom: 6px;
+}
+#pilotExtras #pilotRead {
+  color: var(--ink);
+}
+.pilotCheck,
+.gatewayHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+}
+.pilotCheck {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.pilotCheck span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pilotCheck button {
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 0 2px 8px;
+}
+.pilotCheck button:hover {
+  text-decoration: underline;
+}
+#pilotModels [role="status"] {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.38;
+}
+#pilotModels [role="status"]:empty {
+  display: none;
+}
+#pilotModels [role="status"][data-error="true"] {
+  color: light-dark(#b4323c, #ff9ea9);
+}
+#gatewayInfo {
+  margin: 0;
+  font-size: 12.5px;
+}
+#gatewayLine {
+  font: 500 12px system-ui;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface);
+  padding: 5px 8px;
+  border-radius: 8px;
+  max-width: 65%;
+}
+.gatewayHeading {
+  margin-top: 12px;
+}
+#gatewayVoiceField .pilotKey {
+  margin-top: 5px;
+}
+#pilotModels input:not([type]) {
+  margin-top: 4px;
+  background: var(--surface);
+  font: 400 13px system-ui;
+  padding: 7px 9px;
+}
+#pilotModels .modelCard {
+  padding: 10px 12px 8px;
+  margin-top: 8px;
+}
+#pilotModels .modelPair label {
+  margin-top: 5px;
+}
+#pilotModels .modelPair select {
+  padding: 6px 5px;
+}
+
+#thinkingControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#thinkingControls label {
+  font-weight: 550;
+  font-size: 12px;
+  margin: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#thinkingControls select {
+  min-width: 0;
+  flex: 1;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 6px;
+  font: 500 12.5px system-ui;
+}
+#thinkingControls #thinkMode {
+  max-width: 138px;
+}
+#thinkingControls #thinkLevelTitle {
+  margin-inline-start: auto;
+}
+#thinkNote {
+  font-size: 11.5px;
+}
+
+#earlyVoice {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--blue);
+}
+#earlyRow {
+  gap: 12px;
+}
+#settings:has(#tabHistory:not([hidden])) nav button {
+  padding-inline: 1px;
+  font-size: 11.5px;
+}
+#historyPage .row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+}
+#historyPage .row strong {
+  flex: 1;
+}
+#historyPage button {
+  font-size: 12px;
+  padding: 5px;
+  color: var(--blue);
+}
+#historyPage button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+#historyPage #clearHistory,
+#historyPage :is(.failed, .rejected, .interrupted) {
+  color: light-dark(#b32942, #ffadbd);
+}
+#historyRows {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+#historyRows details {
+  margin: 9px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px;
+}
+#historyRows summary {
+  list-style: none;
+  padding: 11px 0;
+}
+#historyRows summary::-webkit-details-marker {
+  display: none;
+}
+#historyRows summary strong {
+  color: var(--ink);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  margin: 4px 0;
+}
+.historyMeta {
+  font: 11.5px/1.5 system-ui;
+}
+.historyMeta b {
+  float: right;
+  color: var(--blue);
+}
+.historyMeta b:after {
+  content: "  ›";
+}
+details[open] .historyMeta b:after {
+  content: "  ⌄";
+}
+.historyEvent,
+.historyBody {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.historyEvent b {
+  color: var(--blue);
+  font: 600 11.5px system-ui;
+}
+.historyEvent pre {
+  color: var(--ink);
+  padding: 6px 9px;
+  background: var(--line);
+  white-space: pre-wrap;
+  border-radius: 7px;
+  margin: 4px 0;
+}
+.historyBody small {
+  display: block;
+  font-size: 12px;
+}
+.historyBody p {
+  color: var(--ink);
+}
+.historyEmpty {
+  padding: 36px 12px;
+  text-align: center;
+}
+
+#replyAudio[aria-pressed="true"] .soundOff,
+#replyAudio[aria-pressed="false"] .soundOn {
+  display: none;
+}
+#command #replyAudio[aria-pressed="true"] {
+  background: light-dark(#e6efff, #233856);
+  color: var(--blue);
+}
+#cachePanel {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--line);
+  font-size: 13px;
+}
+#cachePanel p {
+  line-height: 1.5;
+}
+#deleteRecordsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-weight: 500;
+}
+#deleteRecords {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+#cachePanel .row {
+  justify-content: flex-end;
+}
+#historyPage #confirmClear {
+  color: white;
+  background: #1e5edb;
+  padding: 7px 12px;
+}
+#historyPage #confirmClear.danger {
+  background: #b32942;
+}
+#cacheNotice {
+  font-size: 12px;
+  margin: 12px 0;
+  color: var(--blue);
+}

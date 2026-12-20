@@ -453,3 +453,191 @@ test("local narration is opt-in, uses stdin and later interruptions release the 
   n.stop();
   assert(children[1].stopped);
 });
+
+test("OhMyCDN uses a distinct DeepSeek-only voice alias, official sessions stay on OpenAI", () => {
+  const {
+    gatewayVoiceModel,
+    deepSeekSpeechModel,
+    speechSession,
+    voicePreferences,
+    speechModel,
+  } = require("../app/speech-models");
+  assert.equal(gatewayVoiceModel, "openai/gpt-realtime-2.1-mini");
+  assert.equal(deepSeekSpeechModel(gatewayVoiceModel), gatewayVoiceModel);
+  assert.equal(speechModel(gatewayVoiceModel), "gpt-realtime-2.1");
+  assert.equal(
+    voicePreferences({ speechModel: gatewayVoiceModel }).speechModel,
+    "gpt-realtime-2.1",
+  );
+  const route = speechSession(gatewayVoiceModel);
+  assert.equal(
+    route.url,
+    "wss://apic1.ohmycdn.com/v1/realtime?model=openai%2Fgpt-realtime-2.1-mini",
+  );
+  assert.equal(route.conversation, true);
+  assert.deepEqual(route.update.session.tools, []);
+  assert.equal(route.update.session.audio.input.turn_detection, null);
+  assert.equal(
+    speechSession("gpt-realtime-2.1-mini").url,
+    "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini",
+  );
+});
+
+const { openingClause } = require("../app/voice-prefix");
+function respond(ws, item, content, attempt = 1, status = "completed") {
+  const response = { id: item + "-" + attempt, metadata: { utterance: item } };
+  if (attempt === 1)
+    ws.reply("input_audio_buffer.committed", { item_id: item });
+  ws.reply("response.created", { response });
+  ws.reply("response.done", {
+    response: {
+      ...response,
+      status,
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: content }],
+        },
+      ],
+    },
+  });
+}
+test("Only ordered final clauses can launch once while the microphone is active", (t) => {
+  const { d, ws, talk, quiet, events } = fixture(t, "gpt-realtime-2.1", true);
+  const launched = [],
+    result = [];
+  d.cb.longSpeech = true;
+  d.cb.issue = assert.fail;
+  d.cb.early = (text, paused) => {
+    assert(d.active);
+    const m = openingClause(text, paused);
+    if (m) launched.push(text);
+    return m;
+  };
+  d.cb.final = (text, metrics, m) =>
+    result.push([text, metrics.segments, m.rest]);
+  ws.start();
+  talk(70);
+  quiet(4);
+  talk(90);
+  ws.reply("input_audio_buffer.committed", { item_id: "a" });
+  const response = { id: "a-1", metadata: { utterance: "a" } };
+  ws.reply("response.created", { response });
+  ws.reply("response.output_text.delta", {
+    response_id: "a-1",
+    delta: "<transcript>帮我打开浏览器",
+  });
+  assert.equal(launched.length, 0);
+  respond(ws, "a", "<transcript>帮我打开浏览器</transcript>");
+  assert.equal(launched.length, 1);
+  assert.equal(result.length, 0);
+  talk(135);
+  quiet(24);
+  ws.reply("input_audio_buffer.committed", { item_id: "b" });
+  respond(ws, "c", "<transcript>天气</transcript>");
+  assert(!events.some((x) => x.includes("天气")));
+  respond(ws, "b", "<transcript>然后搜索</transcript>");
+  assert.deepEqual(result, [["帮我打开浏览器然后搜索天气", 3, ""]]);
+  assert.equal(launched.length, 1);
+});
+test("Browser shortcut refuses negations, settings, questions, quotes and forced cuts", () => {
+  for (const s of [
+    "不要打开浏览器",
+    "你能打开浏览器吗",
+    "打开浏览器设置",
+    "帮我打开浏览器，然后取消",
+    "打开浏览器？",
+    "把‘打开浏览器’打出来",
+    "open browser history",
+    "Open the browser if it's safe",
+    "打开浏览器，其实不对",
+  ])
+    assert.equal(openingClause(s, true), undefined, s);
+  assert.equal(openingClause("打开浏览器", false), undefined);
+  assert.equal(openingClause("帮我打开 Safari，然后搜索天气").name, "Safari");
+  assert.equal(
+    openingClause("打开日历，然后查看明天的日程").rest,
+    "查看明天的日程",
+  );
+  assert.equal(openingClause("打开计算器", true).name, "Calculator");
+  assert.equal(openingClause("打开备忘录设置", true), undefined);
+  assert.equal(openingClause("打开终端", true), undefined);
+  assert.equal(openingClause("open https://example.com", true), undefined);
+  assert.equal(openingClause("帮我打开浏览器，然后搜索天气").rest, "搜索天气");
+  assert.equal(openingClause("打开浏览器，搜索天气").rest, "搜索天气");
+  assert.equal(
+    openingClause("Please open the browser and then search for a book").rest,
+    "search for a book",
+  );
+});
+test("Empty segment retries only the committed item and ignores late replies", (t) => {
+  const { d, ws, talk, quiet, sent } = fixture(t, "gpt-realtime-2.1", true);
+  const results = [];
+  d.cb.longSpeech = true;
+  d.cb.issue = assert.fail;
+  d.cb.final = (text, m) => results.push([text, m.retries.length]);
+  ws.start();
+  talk(220);
+  quiet(23);
+  respond(ws, "a", "<transcript>上半句</transcript>");
+  respond(ws, "b", "<transcript></transcript>");
+  assert.equal(sent.at(-1).response.input[0].id, "b");
+  respond(ws, "b", "<transcript>过期</transcript>");
+  assert.equal(results.length, 0);
+  respond(ws, "b", "<transcript>下半句</transcript>", 2);
+  assert.deepEqual(results, [["上半句下半句", 1]]);
+  assert.equal(
+    sent.filter((x) => x.type === "input_audio_buffer.commit").length,
+    2,
+  );
+  assert.equal(sent.filter((x) => x.type === "response.create").length, 3);
+});
+test("A permanent gap retains recognized words and blocks actions without closing the microphone", (t) => {
+  const { d, ws, talk, quiet, events } = fixture(t, "gpt-realtime-2.1", true);
+  const issues = [];
+  d.cb.longSpeech = true;
+  d.cb.issue = (text, metrics, issue) =>
+    issues.push([text, issue.part, issue.reason]);
+  ws.start();
+  talk(220);
+  quiet(24);
+  respond(ws, "one", "ignored", 1, "incomplete");
+  respond(ws, "one", "not a transcript", 2);
+  respond(ws, "two", "<transcript>点击按钮</transcript>");
+  assert.deepEqual(issues, [["[…] 点击按钮", 1, "Invalid transcript format."]]);
+  assert(!d.closed);
+  assert(!events.some((x) => x.startsWith("final")));
+  talk(35);
+  quiet(20);
+  respond(ws, "three", "<transcript>继续</transcript>");
+  assert.equal(events.at(-1), "final 继续");
+});
+test("A minute of speech preserves PCM order across splits and dispatches once after reversed replies", (t) => {
+  const { d, ws, sent, events } = fixture(t, "gpt-realtime-2.1", true);
+  d.cb.longSpeech = true;
+  d.cb.issue = assert.fail;
+  d.cb.early = () => undefined;
+  ws.start();
+  const samples = [];
+  for (let i = 0; i < 3030; i++) {
+    const frame = Buffer.alloc(960);
+    frame.writeUInt16LE(i);
+    d.process(frame, i < 3000 ? 1 : 0);
+    if (i < 3021) samples.push(i);
+  }
+  const actual = sent
+    .filter((x) => x.type === "input_audio_buffer.append")
+    .map((x) => Buffer.from(x.audio, "base64").readUInt16LE(0));
+  assert.deepEqual(actual, samples);
+  const ids = d.parts.map((p, i) => "s" + i);
+  assert(ids.length > 10);
+  for (const item_id of ids)
+    ws.reply("input_audio_buffer.committed", { item_id });
+  for (const id of ids.slice().reverse())
+    respond(ws, id, "<transcript>" + id + "</transcript>");
+  assert.deepEqual(
+    events.filter((x) => x.startsWith("final")),
+    ["final " + ids.join(" ")],
+  );
+});

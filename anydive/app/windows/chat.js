@@ -1,6 +1,6 @@
 const { randomUUID } = require("node:crypto");
 const { normalizeBaseUrl } = require("../gateway-url");
-const { readMessage } = require("../chat-stream");
+const { readMessage, DesktopFormatError } = require("../chat-stream");
 const { parse, tool, verbs, desktopFunction } = require("../pilot/dsl");
 const command = new RegExp("^(?:" + verbs.join("|") + ")(?:\\s|$)", "m");
 
@@ -37,7 +37,7 @@ function currentTurn(text) {
   return { input, discarded: rows.slice(end).join("\n") };
 }
 
-function output(message, question, tools) {
+function output(message, question, tools, streamed = false) {
   const invalid = () => {
     throw Error("Invalid response from custom gateway.");
   };
@@ -56,20 +56,27 @@ function output(message, question, tools) {
       typeof call.function.arguments !== "string"
     )
       invalid();
+    const malformed = () => {
+      throw new DesktopFormatError("Invalid response from custom gateway.");
+    };
     let args;
     try {
       args = JSON.parse(call.function.arguments);
     } catch {
-      invalid();
+      malformed();
     }
-    if (typeof args?.commands !== "string" || Object.keys(args).length !== 1)
-      invalid();
+    if (
+      typeof args?.commands !== "string" ||
+      !args.commands.trim() ||
+      Object.keys(args).length !== 1
+    )
+      malformed();
     text = args.commands;
     id = call.id;
   }
   if (typeof text !== "string" || !text.trim() || text.length > 16000)
     invalid();
-  text = text.trim();
+  if (!streamed) text = text.trim();
   // In tool mode even a verbatim transcript of commands is just an answer.
   if (question || (tools && !id))
     return { type: "message", content: [{ type: "output_text", text }] };
@@ -128,8 +135,8 @@ function tokenUsage(usage, request, message) {
 }
 
 // Chat endpoints don't implement Responses checkpoints or grammar tools.
-// Send only the current frame, bounded history and receipts. Validate complete
-// batches with Pilot before input, even if the server streams its reply.
+// Use the Pilot checkpoint with recent receipts and image context. Only an
+// explicit provider adapter can forward tool deltas to CommandStream.
 class ChatTransport {
   constructor(base, key, request = fetch) {
     this.url = normalizeBaseUrl(base) + "/chat/completions";
@@ -138,7 +145,7 @@ class ChatTransport {
   }
   warm() {}
   close() {}
-  async send(base, _input, checkpoint, signal, times) {
+  async send(base, _input, checkpoint, signal, times, status, stream) {
     const question = base.tool_choice === "none";
     const history = checkpoint().map(({ role, content }) => ({
       role,
@@ -177,6 +184,7 @@ class ChatTransport {
           parallel_tool_calls: false,
         }),
       };
+      this.configureRequest?.(request);
       return this.request(this.url, {
         method: "POST",
         redirect: "error",
@@ -191,7 +199,7 @@ class ChatTransport {
     let tools =
       !question && (!this.textOnlyModel || this.textOnlyModel !== base.model);
     let res = await send(tools);
-    if (tools && [400, 422].includes(res.status)) {
+    if (!this.requireTools && tools && [400, 422].includes(res.status)) {
       const detail = await res.json().catch(() => null);
       if (rejectsTools(detail)) {
         tools = false;
@@ -201,7 +209,8 @@ class ChatTransport {
     }
     if (!res.ok)
       throw Error(
-        "Custom gateway returned " +
+        (this.label ?? "Custom gateway") +
+          " returned " +
           res.status +
           ". Check your model and connection.",
       );
@@ -210,14 +219,17 @@ class ChatTransport {
       res,
       limit,
       null,
-      "custom gateway",
+      this.label ?? "custom gateway",
       (value) => (usage = value),
+      tools && stream && this.feed
+        ? (call) => this.feed(call, stream, times, start, status)
+        : undefined,
     );
     limit.throwIfAborted();
     times.network = performance.now() - start;
     return {
       status: "completed",
-      output: [output(message, question, tools)],
+      output: [output(message, question, tools, stream?.started)],
       usage: tokenUsage(usage, request, message),
     };
   }
