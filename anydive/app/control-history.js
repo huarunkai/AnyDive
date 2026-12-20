@@ -13,9 +13,11 @@ function clean(value, key) {
     .slice(0, 2000);
 }
 function commands(value, key) {
+  // Rejected batches can contain inline commands or literal backslash-newlines.
+  // Never try to infer a safe trailing command from malformed text.
   return clean(value, key).replace(
-    /^(\s*(?:type|paste)\s+).*$/gim,
-    "$1[redacted]",
+    /(\\[rn]|\b)(type|paste)\b[^\r\n]*/gi,
+    "$1$2 [redacted]",
   );
 }
 class ControlHistory {
@@ -39,8 +41,13 @@ class ControlHistory {
         if (prior === this.rows) {
           const stored = JSON.parse(result);
           if (!Array.isArray(stored)) return;
-          for (const row of stored)
+          for (const row of stored) {
             if (row.state === "running") row.state = "interrupted";
+            for (const event of row.events ?? []) {
+              event.commands = commands(event.commands);
+              event.discarded = commands(event.discarded);
+            }
+          }
           this.rows = [...this.rows, ...stored].slice(0, limit);
         }
       }

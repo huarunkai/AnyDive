@@ -85,3 +85,29 @@ test("Clearing while encrypting prevents a late write", async (t) => {
   await saving;
   assert(!fs.existsSync(h.file));
 });
+
+test("Malformed and discarded input is masked in new and older histories", async (t) => {
+  const h = fixture(t);
+  await h.ready;
+  const batch = {
+    state: "rejected",
+    commands: 'click 1,2; type "sampleXYZ"; observe 200\nscroll 120',
+    discarded: 'move 1,2\\npaste "sampleXYZ"',
+  };
+  const row = h.start("test", "model");
+  h.event(row, batch);
+  assert.doesNotMatch(JSON.stringify(h.snapshot()), /sampleXYZ/);
+  assert.match(
+    row.events[0].commands,
+    /click 1,2; type \[redacted\]\nscroll 120/,
+  );
+  h.clear();
+  fs.writeFileSync(
+    h.file,
+    await fake.encryptStringAsync(JSON.stringify([{ events: [batch] }])),
+  );
+  const restored = new ControlHistory(h.file, fake);
+  await restored.ready;
+  assert.equal(restored.rows.length, 1);
+  assert.doesNotMatch(JSON.stringify(restored.snapshot()), /sampleXYZ/);
+});
