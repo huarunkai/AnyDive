@@ -283,11 +283,12 @@ Use the `.venv` created above from the repository root. The first command tests 
 
 <h2 id="community">Community</h2>
 
-<p>Scan either QR code with WeChat to join AnyDive Discussion Group 1 or 2 before December 24, 2026.</p>
+<p>Scan with WeChat to join an AnyDive discussion group. For Groups 1 and 2, scan before December 24, 2026. For Group 3, scan before December 27, 2026.</p>
 
-<p>
-  <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
-  <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="320" alt="WeChat QR code for AnyDive Discussion Group 2"></a>
+<p align="center">
+  <a href="docs/media/anydive-wechat-group.jpg"><img src="docs/media/anydive-wechat-group.jpg" width="258" alt="WeChat QR code for AnyDive Discussion Group 1"></a>
+  <a href="docs/media/anydive-wechat-group-2.jpg"><img src="docs/media/anydive-wechat-group-2.jpg" width="258" alt="WeChat QR code for AnyDive Discussion Group 2"></a>
+  <a href="docs/media/anydive-wechat-group-3.jpg"><img src="docs/media/anydive-wechat-group-3.jpg" width="265" alt="WeChat QR code for AnyDive Discussion Group 3"></a>
 </p>
 
 ## Star Trend
