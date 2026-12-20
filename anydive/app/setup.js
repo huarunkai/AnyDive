@@ -54,6 +54,7 @@ const cloudAvailable = () =>
   deepSeekMac() ||
   (selected() === "custom" &&
     !!realtimeCredential(prefs?.platform, customRoot, prefs?.credentials.api));
+const appleSpeech = () => deepSeekMac() && $("voiceHost").value === "apple";
 const realtimeSpeech = () =>
   deepSeekMac()
     ? $("voiceHost").value !== "off"
@@ -483,16 +484,25 @@ $("checkPilotVoice").onclick = async () => {
       line: $("gatewayLine").value,
       model: $("voiceChoice").value,
       ...(customSpeech() ? customSpeechSelection() : {}),
-      key: $(
-        customSpeech()
-          ? "customPilotKey"
-          : gatewaySelected()
-            ? "gatewaySpeechKey"
-            : "deepseekSpeechKey",
-      ).value.trim(),
+      key: appleSpeech()
+        ? ""
+        : $(
+            customSpeech()
+              ? "customPilotKey"
+              : gatewaySelected()
+                ? "gatewaySpeechKey"
+                : "deepseekSpeechKey",
+          ).value.trim(),
     });
     if (version === voiceVersion)
-      el.textContent = (zh ? "已连接 · " : "Connected · ") + host;
+      el.textContent =
+        (appleSpeech()
+          ? zh
+            ? "本机支持 · "
+            : "Available locally · "
+          : zh
+            ? "已连接 · "
+            : "Connected · ") + host;
   } catch (e) {
     if (version === voiceVersion) {
       el.dataset.error = "true";
@@ -505,6 +515,20 @@ $("checkPilotVoice").onclick = async () => {
 function fillVoice() {
   const menu = $("voiceChoice");
   menu.disabled = !realtimeSpeech() || customSpeech();
+  if (appleSpeech()) {
+    const zh = pilotZh();
+    menu.replaceChildren(
+      ...[
+        ["auto", zh ? "跟随 Mac" : "Mac language"],
+        ["zh-CN", zh ? "普通话" : "Mandarin"],
+        ["en-US", zh ? "美式英语" : "English (US)"],
+        ["zh-TW", zh ? "台湾普通话" : "Mandarin (Taiwan)"],
+        ["zh-HK", zh ? "粤语" : "Cantonese"],
+      ].map(([id, label]) => new Option(label, id)),
+    );
+    menu.value = prefs.appleLocale || "auto";
+    return;
+  }
   if (menu.disabled)
     menu.replaceChildren(
       new Option(
@@ -563,13 +587,20 @@ function initPilotModels() {
     prefs.pilotVision.host === "compatible" ? prefs.pilotVision.base : "";
   $("voiceBase").value = prefs.customPilotVoice?.base || "";
   $("voiceManual").value = prefs.customPilotVoice?.model || "";
+  $("voiceHost").querySelector('[value="apple"]').textContent = zh
+    ? "Apple 本机语音"
+    : "Apple Speech · local";
+  $("speechRate").value = String(prefs.speechRate || 1);
+  $("rateLabel").textContent = zh ? "朗读速度" : "Reading speed";
   $("voiceHost").value = !prefs.deepseekRealtime
     ? "off"
-    : prefs.customPilotVoice
-      ? "compatible"
-      : prefs.gatewayVoices.includes(prefs.deepseekSpeechModel)
-        ? "gateway"
-        : "official";
+    : prefs.appleSpeech
+      ? "apple"
+      : prefs.customPilotVoice
+        ? "compatible"
+        : prefs.gatewayVoices.includes(prefs.deepseekSpeechModel)
+          ? "gateway"
+          : "official";
   $("pilotExtras").open = false;
   $("pilotSpeak").checked = prefs.speakReplies === true;
   fillVision();
@@ -601,11 +632,29 @@ function renderPilotModels() {
         ? "Chat Completions"
         : preset.base;
   $("visionURL").title = $("visionURL").textContent;
-  $("voiceURL").textContent = gatewaySelected()
-    ? line
-    : customSpeech()
-      ? "WebSocket · Realtime"
-      : "api.openai.com";
+  $("voiceModelLabel").textContent = appleSpeech()
+    ? zh
+      ? "识别语言"
+      : "Language"
+    : zh
+      ? "模型"
+      : "Model";
+  $("checkPilotVoice").textContent = appleSpeech()
+    ? zh
+      ? "检查可用性"
+      : "Check support"
+    : zh
+      ? "测试语音"
+      : "Test voice";
+  $("voiceURL").textContent = appleSpeech()
+    ? zh
+      ? "仅本机转写 · 无需语音密钥"
+      : "On device · No speech key"
+    : gatewaySelected()
+      ? line
+      : customSpeech()
+        ? "WebSocket · Realtime"
+        : "api.openai.com";
   $("visionInfo").textContent = local
     ? zh
       ? "本机 Ollama"
@@ -634,18 +683,25 @@ function renderPilotModels() {
     prefs.customPilotVoice?.base === $("voiceBase").value.trim()
       ? readyText
       : optionalText;
-  $("voiceInfo").textContent = !realtimeSpeech()
+  $("voiceInfo").textContent = appleSpeech()
     ? zh
-      ? "仅打字"
-      : "Typing only"
-    : zh
-      ? "分段转写 · 实时字幕"
-      : "Live captions in segments";
+      ? "本地实时字幕"
+      : "Local live captions"
+    : !realtimeSpeech()
+      ? zh
+        ? "仅打字"
+        : "Typing only"
+      : zh
+        ? "分段转写 · 实时字幕"
+        : "Live captions in segments";
   $("voiceChoice").title = $("voiceChoice").value;
   $("visionChoice").title = pilotID();
   $("officialVoiceField").hidden = $("voiceHost").value !== "official";
   $("gatewayVoiceField").hidden = !needsGateway();
-  $("earlyRow").hidden = $("pilotRead").hidden = !realtimeSpeech();
+  $("rateRow").hidden =
+    $("earlyRow").hidden =
+    $("pilotRead").hidden =
+      !realtimeSpeech();
   $("earlyLabel").textContent = zh
     ? "控制模式下，听清首句就打开浏览器、日历、备忘录或计算器"
     : "Open a browser, Calendar, Notes or Calculator on a clear first clause in Control mode";
@@ -1502,6 +1558,7 @@ async function save(listen) {
       !prefs.gatewayVoiceReady &&
       !$("gatewaySpeechKey").value.trim();
     const needOfficial =
+      !appleSpeech() &&
       !customSpeech() &&
       realtimeSpeech() &&
       !gatewaySelected() &&
@@ -1540,6 +1597,9 @@ async function save(listen) {
         pilotVision: visionSelection(),
         gatewayLine: $("gatewayLine").value,
         earlyVoice: $("earlyVoice").checked,
+        appleSpeech: appleSpeech(),
+        appleLocale: appleSpeech() ? $("voiceChoice").value : prefs.appleLocale,
+        speechRate: Number($("speechRate").value),
         pilotKey: isOtherVision() ? $("pilotKey").value.trim() : "",
         customPilotVoice: customSpeech() ? customSpeechSelection() : null,
         customPilotKey: customSpeech() ? $("customPilotKey").value.trim() : "",
@@ -1553,11 +1613,14 @@ async function save(listen) {
         deepSeekMac() &&
         realtimeSpeech() &&
         !gatewaySelected() &&
-        !customSpeech()
+        !customSpeech() &&
+        !appleSpeech()
           ? $("deepseekSpeechKey").value.trim()
           : "",
       speechModel: deepSeekMac()
-        ? $("voiceChoice").value || prefs.deepseekSpeechModel
+        ? appleSpeech()
+          ? prefs.deepseekSpeechModel
+          : $("voiceChoice").value || prefs.deepseekSpeechModel
         : $("speechModel").value,
       speakReplies: $(deepSeekMac() ? "pilotSpeak" : "speakReplies").checked,
       key:

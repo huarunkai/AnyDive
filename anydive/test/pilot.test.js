@@ -1555,3 +1555,184 @@ test("Clearing Pilot session data releases memory, receipts, references and usag
   assert.deepEqual(f.pilot.log, []);
   assert.deepEqual(summary(), []);
 });
+
+const questionCall = (id) => ({
+  status: "completed",
+  output: [
+    {
+      type: "function_call",
+      name: "ask_user",
+      call_id: id,
+      arguments: JSON.stringify({
+        question: "桌面还是下载？",
+        options: ["桌面", "下载"],
+      }),
+    },
+  ],
+});
+test("Pilot tags factual replies after clarification for narration in both text and done form", async () => {
+  for (const plain of [true, false]) {
+    const answer = "她目前在上海任教。";
+    const output = plain
+      ? {
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", text: answer }],
+            },
+          ],
+        }
+      : batch(2, "done " + JSON.stringify(answer));
+    const f = setup([questionCall("q1"), output]);
+    const replies = [];
+    f.pilot.c.done = (text, details) => replies.push({ text, details });
+    f.pilot.c.askUser = async () => "是的";
+    await f.pilot.ask("帮我查一下这位作者的任教城市");
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(replies, [{ text: answer, details: { kind: "answer" } }]);
+    assert.deepEqual(f.ctx.events, []);
+  }
+});
+test("Pilot narrates plain answers and keeps completed action batches silent", async () => {
+  const direct = setup([batch(1, 'done "这是页面上的说明。"')]);
+  const answers = [];
+  direct.pilot.c.done = (text, details) => answers.push({ text, details });
+  await direct.pilot.ask("页面细节");
+  assert.deepEqual(answers, [
+    { text: "这是页面上的说明。", details: { kind: "answer" } },
+  ]);
+
+  const acted = setup([batch(1, 'type "draft"'), batch(2, 'done "已保存"')]);
+  const results = [];
+  acted.pilot.c.done = (text, details) => results.push({ text, details });
+  await acted.pilot.ask("输入 draft 并保存");
+  assert.deepEqual(results, [{ text: "已保存", details: { kind: "result" } }]);
+});
+test("model questions pause without completing the task and resume from action receipts with a fresh frame", async () => {
+  const f = setup([
+    batch(1, 'type "draft"'),
+    questionCall("q1"),
+    batch(3, 'done "已保存"'),
+  ]);
+  const { Questions } = require("../app/questions");
+  let asked;
+  const ready = new Promise((resolve) => {
+    asked = resolve;
+  });
+  const questions = new Questions((value) => {
+    if (value) asked();
+  });
+  f.pilot.c.askUser = (value, signal) => questions.ask(value, signal);
+  const task = f.pilot.ask("保存文件");
+  await ready;
+  assert.equal(f.requests.length, 2);
+  assert.deepEqual(f.messages, []);
+  assert(f.pilot.pending);
+  assert.equal(f.pilot.goal, "保存文件");
+  assert.deepEqual(f.ctx.events, [["type", "draft"]]);
+  questions.answer("下载");
+  await task;
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.messages, ["已保存"]);
+  assert.equal(f.frames(), 3);
+  assert.deepEqual(f.ctx.events, [["type", "draft"]]);
+  const continuation = f.requests[2];
+  assert.match(JSON.stringify(continuation), /下载/);
+  assert.match(JSON.stringify(continuation), /保存文件/);
+  assert.match(JSON.stringify(continuation), /draft/);
+  assert.equal(f.pilot.pending, false);
+});
+test("cancelling during a model question cannot execute remaining actions", async () => {
+  const f = setup([questionCall("q"), batch(2, 'type "must not run"')]);
+  let asked;
+  const ready = new Promise((resolve) => {
+    asked = resolve;
+  });
+  const { Questions } = require("../app/questions");
+  const questions = new Questions((value) => {
+    if (value) asked();
+  });
+  f.pilot.c.askUser = (value, signal) => questions.ask(value, signal);
+  const task = f.pilot.ask("保存文件");
+  await ready;
+  f.pilot.close();
+  await task;
+  assert.equal(questions.answer("下载"), false);
+  assert.deepEqual(f.ctx.events, []);
+  assert.equal(f.requests.length, 1);
+});
+
+test(
+  "plain answers and done commands that ask a direct question retain the task until answered",
+  { timeout: 3000 },
+  async () => {
+    const text = "可以按年份筛选，也可以重新搜索。你想用哪种方式？";
+    for (const response of [
+      {
+        status: "completed",
+        output: [{ type: "message", content: [{ type: "output_text", text }] }],
+      },
+      batch(2, "done " + JSON.stringify(text)),
+    ]) {
+      const f = setup([
+        batch(1, 'type "draft"'),
+        response,
+        batch(3, 'done "已完成"'),
+      ]);
+      const { Questions } = require("../app/questions");
+      let asked;
+      const ready = new Promise((resolve) => {
+        asked = resolve;
+      });
+      const questions = new Questions((value) => {
+        if (value) asked();
+      });
+      f.pilot.c.askUser = (value, signal) => questions.ask(value, signal);
+      const task = f.pilot.ask("整理作者论文");
+      await ready;
+      assert.equal(questions.pending.question, text);
+      assert.equal(f.requests.length, 2);
+      assert.deepEqual(f.messages, []);
+      questions.answer("重新搜索");
+      await task;
+      assert.deepEqual(f.errors, []);
+      assert.deepEqual(f.messages, ["已完成"]);
+      assert.deepEqual(f.ctx.events, [["type", "draft"]]);
+      assert.equal(f.frames(), 3);
+      assert.match(JSON.stringify(f.requests[2]), /整理作者论文/);
+      assert.match(JSON.stringify(f.requests[2]), /重新搜索/);
+      assert.match(JSON.stringify(f.requests[2]), /draft/);
+    }
+  },
+);
+
+test("A spoken title correction keeps the existing answer but has no desktop tools", async () => {
+  const answer = {
+    status: "completed",
+    output: [
+      {
+        type: "message",
+        content: [{ text: "标题是视觉助手，文中讨论语音交互。" }],
+      },
+    ],
+  };
+  const f = setup([answer, batch(42, "click 10,20")]);
+  f.pilot.c.askUser = assert.fail;
+  f.pilot.c.macShortcuts = "Spotlight=alt+space, Raycast=cmd+space";
+  const bases = [];
+  const send = f.pilot.wire.send;
+  f.pilot.wire.send = async (...args) => {
+    bases.push(args[0]);
+    return send(...args);
+  };
+  await f.pilot.ask("看一下这篇文章");
+  await f.pilot.ask("说标题就行");
+  assert.match(bases[0].instructions, /Raycast=cmd\+space/);
+  assert.equal(bases[1].tool_choice, "none");
+  assert.equal(bases[1].allowQuestions, undefined);
+  assert.match(JSON.stringify(f.requests[1]), /标题是视觉助手/);
+  assert.deepEqual(f.ctx.events, []);
+  assert.equal(f.pilot.pending, false);
+});

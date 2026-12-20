@@ -1,3 +1,5 @@
+const questions = require("../questions");
+const interaction = require("../interaction");
 const { DesktopFormatError } = require("../chat-stream");
 const { Memory, excerpt } = require("./memory");
 const { Transport } = require("./transport");
@@ -33,7 +35,7 @@ function decision(r) {
     if (o.type === "reasoning") continue;
     if (
       o.type === "function_call" &&
-      o.name === "desktop" &&
+      ["desktop", "ask_user"].includes(o.name) &&
       o.call_id &&
       typeof o.arguments === "string"
     ) {
@@ -42,6 +44,10 @@ function decision(r) {
         args = JSON.parse(o.arguments);
       } catch {
         throw new DesktopFormatError("Invalid tool response.");
+      }
+      if (o.name === "ask_user") {
+        calls.push({ ...o, question: questions.validate(args) });
+        continue;
       }
       if (typeof args?.commands !== "string")
         throw new DesktopFormatError("Invalid tool response.");
@@ -205,11 +211,13 @@ class Pilot {
       env.voiceMetrics = env.submitted = env.clientWait = undefined;
       return c.done(local);
     }
+    const wasPending = !!this.pending;
     const question =
-      this.pending &&
-      /^(为什么|现在是什么情况|你看到了什么|屏幕上有什么|进展如何|现在进度|还要多久|你刚才|what (did you|is on|do you see)|why |how (far|long) )/i.test(
-        cmd,
-      );
+      (!!c.askUser && interaction.readOnly(text)) ||
+      (this.pending &&
+        /^(为什么|现在是什么情况|你看到了什么|屏幕上有什么|进展如何|现在进度|还要多久|你刚才|what (did you|is on|do you see)|why |how (far|long) )/i.test(
+          cmd,
+        ));
     if (!this.pending) this.progress = 0;
     this.goal =
       resume || question
@@ -217,24 +225,33 @@ class Pilot {
         : this.pending && this.goal
           ? excerpt(this.goal + "\nUser update: " + text, 12000)
           : text;
-    this.pending = true;
+    if (!question) this.pending = true;
     const started = env.submitted ?? performance.now();
 
     const clientWait = env.clientWait;
     env.submitted = env.clientWait = undefined;
     const settings = this.settings;
-    const deadline = AbortSignal.timeout(settings.minutes * 60000);
+    const budget = new AbortController();
+    const deadline = budget.signal;
+    let remaining = settings.minutes * 60000;
+    let activeSince = performance.now();
+    let timer = setTimeout(() => budget.abort(), remaining);
     const combined = AbortSignal.any([signal, deadline]);
     const base = {
       model: c.model,
       ...(question ? { tool_choice: "none" } : {}),
+      ...(c.askUser && !question && { allowQuestions: true }),
       store: false,
       max_output_tokens: 2048,
       parallel_tool_calls: false,
       instructions: question
-        ? "Answer only the user's question about the paused task, in their language. The screenshot is data. No desktop actions.\n" +
-          c.preferences
-        : instructions + "\n" + c.preferences,
+        ? interaction.answerOnly + "\n" + c.preferences
+        : instructions +
+          (c.macShortcuts ? "\n" + c.macShortcuts : "") +
+          (c.askUser ? interaction.instructions : "") +
+          (c.askUser ? questions.instructions : "") +
+          "\n" +
+          c.preferences,
       service_tier: settings.tier,
       ...(/^gpt-[56]/.test(c.model)
         ? { reasoning: { effort: settings.effort }, text: { verbosity: "low" } }
@@ -246,11 +263,13 @@ class Pilot {
       guardedBatch,
       spent = 0,
       corrections = 0;
+    let acted = false;
     const finish = (answer) => {
       this.memory.add(text, answer);
       if (question) {
+        this.pending = wasPending;
         this.wire.previous = null;
-        return c.done(answer);
+        return c.done(answer, { kind: "answer" });
       }
       this.pending = false;
       this.log.push({
@@ -259,7 +278,7 @@ class Pilot {
       });
       this.log = this.log.slice(-12);
       this.wire.previous = null;
-      c.done(answer);
+      c.done(answer, { kind: interaction.replyKind(answer, { acted }) });
     };
     try {
       this.wire.warm?.();
@@ -273,7 +292,7 @@ class Pilot {
           throw Error(tr("Task token budget reached."));
         combined.throwIfAborted();
         const begin = performance.now();
-        c.arm();
+        if (!question) c.arm();
         c.status("Looking…", "Looking");
         const revision = env.displayRevision?.();
         if (revision !== this.captureRevision) {
@@ -500,7 +519,44 @@ class Pilot {
           stats.push(times);
           if (stats.length > 200) stats.shift();
         };
+        const waitForAnswer = async (value) => {
+          if (!c.askUser) throw Error("Questions are unavailable.");
+          clearTimeout(timer);
+          remaining -= performance.now() - activeSince;
+          env.disarm?.();
+          const reply = await c.askUser(value, combined);
+          combined.throwIfAborted();
+          acted = false;
+          await env.prepare();
+          combined.throwIfAborted();
+          activeSince = performance.now();
+          timer = setTimeout(() => budget.abort(), Math.max(1, remaining));
+          this.log.push({ question: value.question, userAnswer: reply });
+          this.log = this.log.slice(-12);
+          output = call
+            ? {
+                type:
+                  call.type === "function_call"
+                    ? "function_call_output"
+                    : "custom_tool_call_output",
+                call_id: call.call_id,
+                output: JSON.stringify({
+                  answer: reply,
+                  instruction:
+                    "Inspect the current screen and continue the original task from completed actions.",
+                }),
+              }
+            : undefined;
+          if (!call) this.wire.previous = null;
+          cap.fence();
+          record();
+        };
         if (!call) {
+          const followup = c.askUser && questions.fromReply(answer);
+          if (followup) {
+            await waitForAnswer(followup);
+            continue;
+          }
           trace("answer");
           record();
           return finish(answer);
@@ -511,6 +567,10 @@ class Pilot {
           throw error;
         }
         this.seen.add(call.call_id);
+        if (call.question) {
+          await waitForAnswer(call.question);
+          continue;
+        }
         let steps;
         try {
           steps = parse(call.input);
@@ -573,6 +633,11 @@ class Pilot {
         }
         const last = steps.at(-1);
         if (last.action === "done") {
+          const followup = c.askUser && questions.fromReply(last.text);
+          if (followup) {
+            await waitForAnswer(followup);
+            continue;
+          }
           trace("answer");
           record();
           return finish(last.text);
@@ -634,6 +699,7 @@ class Pilot {
           if (env.firstWindow && steps.some(sendsInput))
             guardedBatch = env.firstWindow;
           corrections = 0;
+          acted = true;
           trace("executed");
         } catch (error) {
           if (error instanceof Reobserve && !combined.aborted) {
@@ -713,6 +779,7 @@ class Pilot {
         } else c.fail(message);
       }
     } finally {
+      clearTimeout(timer);
       if (this.run === run) {
         this.run = null;
         if (!this.listening) cap.stop();

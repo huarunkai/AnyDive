@@ -35,6 +35,37 @@ function resizeBar() {
 }
 new ResizeObserver(resizeBar).observe(panel);
 
+const voicePlayback = new VoicePlayback(
+  (value) => anydive.send("narrationState", value),
+  () => stream?.getAudioTracks()[0],
+);
+let narrating = false,
+  waiting = false;
+function questionCard(data) {
+  waiting = !!data;
+  $("clarify").hidden = !waiting;
+  $("clarifyOptions").replaceChildren();
+  $("clarifyText").textContent = data?.question || "";
+  if (data) {
+    $("clarifyTitle").textContent = tr("Waiting for reply");
+    $("clarifyHint").textContent = tr(
+      voice ? "Reply by voice or type above" : "Type your reply above",
+    );
+    for (const option of data.options) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = option;
+      btn.onclick = () => {
+        if (!waiting) return;
+        for (const button of $("clarifyOptions").children)
+          button.disabled = true;
+        anydive.send("command", option);
+      };
+      $("clarifyOptions").append(btn);
+    }
+  }
+  refresh();
+}
 let listeningMessage = false;
 function syncResponse() {
   $("response").hidden =
@@ -131,13 +162,17 @@ function refresh() {
         : tr("Start voice");
   $("go").setAttribute("aria-label", $("go").title);
   $("stop").hidden = !busy && !voice;
-  $("state").textContent = voice
-    ? prefs?.liveModels?.[prefs.provider] || prefs?.provider === "minicpm"
-      ? tr("Sharing mic + screen")
-      : tr("Listening")
-    : busy
-      ? tr("Working")
-      : "";
+  $("state").textContent = narrating
+    ? tr("Speaking")
+    : waiting
+      ? tr("Waiting for reply")
+      : voice
+        ? prefs?.liveModels?.[prefs.provider] || prefs?.provider === "minicpm"
+          ? tr("Sharing mic + screen")
+          : tr("Listening")
+        : busy
+          ? tr("Working")
+          : "";
   $("identity").classList.toggle("listening", voice);
   if (prefs?.platform === "win32") windowsBar.update();
   syncResponse();
@@ -194,6 +229,10 @@ function caption(data) {
   panel.scrollTop = panel.scrollHeight;
 }
 function reset() {
+  voicePlayback.close();
+  narrating = false;
+  $("speechError").hidden = true;
+  questionCard(null);
   caption(null);
   release();
   context?.close();
@@ -363,8 +402,23 @@ anydive.on("ui", async (name, data) => {
     case "focus":
       input.focus();
       break;
+    case "question":
+      questionCard(data);
+      break;
+    case "playback":
+      void voicePlayback.receive(data);
+      break;
+    case "narrating":
+      narrating = data;
+      if (data) $("speechError").hidden = true;
+      refresh();
+      break;
+    case "speechError":
+      $("speechError").textContent = data;
+      $("speechError").hidden = false;
+      break;
     case "level":
-      if (voice)
+      if (voice && !narrating && !waiting)
         $("state").textContent =
           tr("Listening") +
           " " +

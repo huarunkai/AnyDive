@@ -18,6 +18,12 @@ class TaskStatus {
     this.phase = phase;
     this.render();
   }
+  conversation(phase) {
+    if (!["Speaking", "Waiting for reply"].includes(phase)) return;
+    this.started = null;
+    this.phase = phase;
+    this.refresh();
+  }
   finish(listening = false, paused = false) {
     this.started = null;
     this.phase = paused

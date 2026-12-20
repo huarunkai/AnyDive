@@ -77,7 +77,13 @@ The official connection defaults to `gpt-realtime-2.1` for speech. Using the mic
 
 Select **Pilot · Vision & voice** in Settings → Connection. Choose a task provider independently of voice. Use **Load models** or enter a model ID. Vision needs both image input and tool calls. Presets cover DeepSeek, OhMyGPT, OpenAI, Google Gemini and Qwen. **Custom URL** accepts an OpenAI-compatible Chat Completions base URL. Ollama lists installed local models only. Text-only models work with Vision off.
 
-For voice, choose OpenAI, OhMyGPT, a compatible Realtime WebSocket base URL, or Off. **Test voice** opens a session without using your microphone. Both OhMyGPT roles use the selected route and one session key. Manual Pilot keys expire on quit. Save the connection, then enable Vision.
+For voice, choose Apple Speech, OpenAI, OhMyGPT, a compatible Realtime WebSocket base URL, or Off. **Test voice** opens a session without using your microphone. Both OhMyGPT roles use the selected route and one session key. Manual Pilot keys expire on quit. Save the connection, then enable Vision.
+
+**Apple Speech on Mac.** Choose Apple Speech under Voice input, select a language and check support. Grant microphone and speech recognition access when prompted. Recognition stays on device without online fallback. The selected vision provider still receives transcripts and screen images when Vision is enabled.
+
+**Questions and interruptions.** With Vision enabled, Pilot can pause to clarify an ambiguous target. Speak, type or select an answer to resume with a fresh screenshot. Enable spoken replies and choose a reading speed to hear questions and answers. Try interrupting with “Just the title.” If echo cancellation is unavailable, use the speaker button to stop narration before speaking.
+
+**Mac shortcuts.** Pilot includes known Spotlight, Raycast, input source and reserved AnyDive keyboard bindings in the prompt when the session starts. It leaves your keyboard settings unchanged.
 
 **Desktop coordinates.** With Vision on, DeepSeek and OpenAI Pilot share a line-oriented desktop DSL. Each axis uses integers from 0 to 1000 over the full selected view. For example, `click 500,500` targets the center. Crops use the same grid. Display dimensions stay local. An off-view cursor is null. Without Vision, DeepSeek text planning still uses JSON.
 

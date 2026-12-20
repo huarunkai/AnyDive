@@ -514,7 +514,7 @@ class Dictation {
     if (!this.active) {
       this.roll.push(chunk);
       if (this.roll.length > 15) this.roll.shift();
-      if (this.on < 2) return;
+      if (this.on < (this.cb.onsetFrames?.() ?? 2)) return;
       clearTimeout(this.mergeTimer);
       const now = performance.now();
       const first = !this.group;
