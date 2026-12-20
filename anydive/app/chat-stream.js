@@ -1,3 +1,4 @@
+class DesktopFormatError extends Error {}
 const maxBytes = 1024 * 1024;
 
 function invalid() {
@@ -90,6 +91,7 @@ async function readMessage(
   onText,
   label = "the model",
   onUsage,
+  onToolDelta,
 ) {
   const type = response.headers?.get?.("content-type") ?? "";
   if (!/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
@@ -141,7 +143,7 @@ async function readMessage(
     }
     if (chunk.usage) onUsage?.(chunk.usage);
     if (!chunk.choices.length) continue;
-    if (finished) invalid();
+
     const [choice] = chunk.choices;
     if (
       chunk.choices.length !== 1 ||
@@ -161,6 +163,17 @@ async function readMessage(
     )
       invalid();
 
+    // OhMyGPT can repeat an empty stop event before sending usage.
+    // No content or new actions may follow the first finish.
+    if (finished) {
+      if (
+        !call &&
+        choice.finish_reason === "stop" &&
+        Object.keys(delta).length === 0
+      )
+        continue;
+      invalid();
+    }
     for (const key of ["content", "reasoning", "reasoning_content"]) {
       if (delta[key] == null) continue;
       if (typeof delta[key] !== "string") invalid();
@@ -182,6 +195,7 @@ async function readMessage(
           function: { name: "", arguments: "" },
         };
         appendTool(call, delta.tool_calls[0]);
+        onToolDelta?.(call);
       }
     }
     if (delta.content) onText?.(message.content);
@@ -192,10 +206,17 @@ async function readMessage(
       if (
         choice.finish_reason !== "tool_calls" ||
         !call.id.trim() ||
-        !call.function.name.trim() ||
-        !object(parse(call.function.arguments))
+        !call.function.name.trim()
       )
         throw Error("Unsupported tool request.");
+      try {
+        if (!object(parse(call.function.arguments)))
+          throw Error("Unsupported tool request.");
+      } catch (error) {
+        if (call.function.name === "desktop")
+          throw new DesktopFormatError(error.message);
+        throw error;
+      }
       message.tool_calls = [call];
     } else if (choice.finish_reason !== "stop") invalid();
     // Some gateways send usage in a final event with an empty choices array.
@@ -206,4 +227,4 @@ async function readMessage(
   throw Error("The model response ended early.");
 }
 
-module.exports = { readMessage };
+module.exports = { readMessage, DesktopFormatError };

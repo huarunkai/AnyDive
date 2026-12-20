@@ -57,7 +57,7 @@ async function studioModel(request = fetch, signal) {
     );
   return entry.id;
 }
-async function verifyOllama(model, request = fetch, signal) {
+async function ollamaInfo(model, request = fetch, signal) {
   if (!localModel(model))
     throw Error("Choose a locally installed Ollama model.");
   const info = await get("ollama", "/api/show", request, signal, {
@@ -69,10 +69,28 @@ async function verifyOllama(model, request = fetch, signal) {
   });
   if (info?.remote_host || info?.remote_model)
     throw Error("Ollama cloud models are disabled in local mode.");
-  if (
-    !Array.isArray(info?.capabilities) ||
-    !info.capabilities.includes("vision")
-  )
+  const caps = Array.isArray(info?.capabilities) ? info.capabilities : [];
+  const values = Array.isArray(info?.thinking?.values)
+    ? info.thinking.values
+    : [];
+  const levels = ["minimal", "low", "medium", "high", "xhigh", "max"].filter(
+    (x) => values.includes(x),
+  );
+  const thinking =
+    caps.includes("thinking") || values.length
+      ? {
+          levels,
+          off:
+            !values.length || values.includes("none") || values.includes(false),
+        }
+      : false;
+  return { caps, thinking };
+}
+async function ollamaCapabilities(model, request = fetch, signal) {
+  return (await ollamaInfo(model, request, signal)).caps;
+}
+async function verifyOllama(model, request = fetch, signal) {
+  if (!(await ollamaCapabilities(model, request, signal)).includes("vision"))
     throw Error("Choose an installed Ollama model with vision support.");
 }
 async function ready(name, request = fetch, signal) {
@@ -216,6 +234,8 @@ module.exports = {
   discover,
   localSetup,
   studioModel,
+  ollamaInfo,
+  ollamaCapabilities,
   verifyOllama,
   transcribe,
 };

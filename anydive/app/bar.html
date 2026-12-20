@@ -38,6 +38,33 @@
         <button type="button" id="modeBadge" title="Action mode">
           Preview
         </button>
+        <button
+          type="button"
+          id="replyAudio"
+          hidden
+          aria-pressed="false"
+          aria-label="Spoken replies"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path
+              class="soundOn"
+              d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
+            />
+            <path class="soundOff" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="taskStatus"
+          hidden
+          aria-pressed="false"
+          aria-label="Show task status in menu bar"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12h5l3-9 4 18 3-9h5" />
+          </svg>
+        </button>
         <button type="button" id="gear" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24">
             <path d="M4 7h7m4 0h5M4 17h3m4 0h9" />
@@ -122,7 +149,31 @@
           <button type="button" id="tabConnection">Connection</button
           ><button type="button" id="tabPermissions">Permissions</button
           ><button type="button" id="tabOptions">Preferences</button>
+          <button type="button" id="tabHistory" hidden>History</button>
         </nav>
+        <section id="historyPage" hidden>
+          <div class="row">
+            <strong id="historyTitle"></strong>
+            <button type="button" id="recordToggle"></button>
+            <button type="button" id="clearHistory"></button>
+          </div>
+          <p id="historyNote"></p>
+          <div id="cachePanel" hidden>
+            <strong id="cacheTitle"></strong>
+            <p id="cacheInfo"></p>
+            <label id="deleteRecordsRow"
+              ><input type="checkbox" id="deleteRecords" /><span
+                id="deleteLabel"
+              ></span
+            ></label>
+            <div class="row">
+              <button id="cancelClear" type="button"></button
+              ><button id="confirmClear" type="button"></button>
+            </div>
+          </div>
+          <div role="status" id="cacheNotice" hidden></div>
+          <div id="historyRows"></div>
+        </section>
         <section id="guidePage" hidden aria-labelledby="guideTitle">
           <button type="button" id="guideBack">‹ Back</button>
           <h2 id="guideTitle" tabindex="-1">What would you like to use?</h2>
@@ -199,6 +250,159 @@
               Whisper server.
             </p>
           </div>
+          <div id="pilotModels" hidden>
+            <section class="modelCard" aria-labelledby="visionTitle">
+              <div class="modelHeading">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <strong id="visionTitle">Vision &amp; actions</strong
+                ><small id="visionInfo"></small>
+              </div>
+              <div class="modelPair">
+                <label
+                  ><span class="hostLabel">Provider</span
+                  ><select id="visionHost">
+                    <option value="direct">DeepSeek</option>
+                    <option value="gateway">OhMyGPT</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="qwen">Qwen</option>
+                    <option value="ollama">Ollama</option>
+                    <option value="compatible">Custom URL</option>
+                  </select></label
+                >
+                <label
+                  ><span class="choiceLabel">Model</span
+                  ><select id="visionChoice"></select
+                ></label>
+              </div>
+              <label class="pilotKey" id="visionBaseRow"
+                ><span>Base URL · Chat Completions</span
+                ><input
+                  id="visionBase"
+                  placeholder="https://example.com/v1"
+                  spellcheck="false"
+                  autocomplete="off"
+              /></label>
+              <label class="pilotKey" id="visionManualRow"
+                ><span>Model ID</span
+                ><input id="visionManual" spellcheck="false" autocomplete="off"
+              /></label>
+              <div id="thinkingControls" hidden>
+                <label for="thinkMode" id="thinkTitle">Thinking</label>
+                <select id="thinkMode" aria-labelledby="thinkTitle"></select>
+                <label for="thinkLevel" id="thinkLevelTitle">Think level</label>
+                <select
+                  id="thinkLevel"
+                  aria-labelledby="thinkLevelTitle"
+                ></select>
+              </div>
+              <p id="thinkNote" hidden></p>
+              <div id="visionCredential"></div>
+              <label class="pilotKey" id="pilotKeyRow"
+                ><span>API key</span
+                ><input type="password" autocomplete="off" id="pilotKey"
+              /></label>
+              <div class="pilotCheck">
+                <span id="visionURL"></span
+                ><button id="getPilotModels" type="button">Load models</button>
+              </div>
+              <p role="status" id="catalogResult"></p>
+            </section>
+            <section class="modelCard voiceCard" aria-labelledby="voiceTitle">
+              <div class="modelHeading">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="13" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6" />
+                </svg>
+                <strong id="voiceTitle">Voice input</strong
+                ><small id="voiceInfo"></small>
+              </div>
+              <div class="modelPair">
+                <label
+                  ><span class="hostLabel">Provider</span
+                  ><select id="voiceHost">
+                    <option value="off">Off</option>
+                    <option value="official">OpenAI</option>
+                    <option value="compatible">Custom URL</option>
+                    <option value="gateway">OhMyGPT</option>
+                  </select></label
+                >
+                <label
+                  ><span class="choiceLabel">Model</span
+                  ><select id="voiceChoice"></select
+                ></label>
+              </div>
+              <div id="customVoiceFields">
+                <label class="pilotKey"
+                  ><span>Base URL · Realtime</span
+                  ><input
+                    id="voiceBase"
+                    placeholder="wss://example.com/v1"
+                    spellcheck="false"
+                    autocomplete="off"
+                /></label>
+                <label class="pilotKey"
+                  ><span>Model ID</span
+                  ><input
+                    id="voiceManual"
+                    placeholder="gpt-realtime"
+                    autocomplete="off"
+                    spellcheck="false"
+                /></label>
+                <label class="pilotKey"
+                  ><span>API key</span
+                  ><input
+                    type="password"
+                    autocomplete="off"
+                    id="customPilotKey"
+                /></label>
+              </div>
+              <label class="pilotKey" id="officialVoiceField"
+                ><span>OpenAI API key</span
+                ><input
+                  type="password"
+                  id="deepseekSpeechKey"
+                  autocomplete="off"
+                  spellcheck="false"
+              /></label>
+              <div class="pilotCheck" id="voiceCheckRow">
+                <span id="voiceURL"></span
+                ><button id="checkPilotVoice" type="button">Test voice</button>
+              </div>
+              <p role="status" id="voiceResult"></p>
+            </section>
+            <div id="gatewayVoiceField">
+              <div class="gatewayHeading">
+                <label for="gatewayLine" id="gatewayInfo">OhMyGPT</label>
+                <select id="gatewayLine">
+                  <option value="direct">Direct · api.ohmygpt.com</option>
+                  <option value="cdn">CDN · apic1.ohmycdn.com</option>
+                </select>
+              </div>
+              <label class="pilotKey"
+                ><span id="gatewayKeyLabel">OhMyGPT API key</span
+                ><input
+                  type="password"
+                  id="gatewaySpeechKey"
+                  autocomplete="off"
+                  spellcheck="false"
+              /></label>
+            </div>
+            <details id="pilotExtras">
+              <summary id="pilotExtrasLabel">Language & playback</summary>
+              <label class="row" id="earlyRow"
+                ><span id="earlyLabel"></span>
+                <input type="checkbox" id="earlyVoice"
+              /></label>
+              <label class="row" id="pilotRead"
+                ><span>Read replies aloud on this device</span
+                ><input type="checkbox" id="pilotSpeak"
+              /></label>
+            </details>
+          </div>
           <div id="cloudVoice" hidden>
             <label class="row"
               ><span id="cloudLabel">OpenAI realtime voice</span
@@ -241,19 +445,21 @@
             />
             <p id="baseHint" role="status"></p>
           </div>
-          <div id="api" hidden>
-            <div class="row">
-              <label for="key" id="keyLabel">OpenAI API key</label>
-              <button type="button" id="getKey" hidden>Get a key ↗</button>
-            </div>
-            <div class="row">
-              <input
-                id="key"
-                type="password"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="sk-…"
-              /><button type="button" id="remove">Remove</button>
+          <div id="defaultCredential">
+            <div id="api" hidden>
+              <div class="row">
+                <label for="key" id="keyLabel">OpenAI API key</label>
+                <button type="button" id="getKey" hidden>Get a key ↗</button>
+              </div>
+              <div class="row">
+                <input
+                  id="key"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="sk-…"
+                /><button type="button" id="remove">Remove</button>
+              </div>
             </div>
           </div>
           <div class="row modelLabel">
@@ -268,12 +474,16 @@
             autocomplete="off"
             spellcheck="false"
           />
-          <div class="languagePicker">
-            <label for="language">Command language</label>
-            <select id="language" aria-describedby="languageHint"></select>
+          <div id="languageHome">
+            <div id="commandLanguage">
+              <div class="languagePicker">
+                <label for="language">Command language</label>
+                <select id="language" aria-describedby="languageHint"></select>
+              </div>
+              <p id="languageHint" aria-live="polite"></p>
+              <p id="languageExamples" hidden></p>
+            </div>
           </div>
-          <p id="languageHint" aria-live="polite"></p>
-          <p id="languageExamples" hidden></p>
           <div id="speedOptions" hidden>
             <label for="speed">Processing speed</label>
             <select id="speed"></select>
@@ -462,6 +672,8 @@
     <script src="gateway-url.js"></script>
     <script src="windows/trace-view.js"></script>
     <script src="windows/bar.js"></script>
+    <script src="pilot/reasoning.js"></script>
+    <script src="history-view.js"></script>
     <script src="setup.js"></script>
     <script src="setup-guide.js"></script>
   </body>

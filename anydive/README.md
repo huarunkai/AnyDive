@@ -60,7 +60,7 @@ The official connection defaults to `gpt-realtime-2.1` for speech. Using the mic
 - Choose a Windows target or set Vision on macOS before starting the microphone. Enabling realtime voice disables automatic listening at startup. Turn it off to use local Whisper.
 - Speaking pauses actions locally. Captions are informational. Try “Pause”, “Status”, “Continue”, “Cancel task” or a correction. The mic stays active while paused. **Stop** ends listening.
 - Silero detects speech locally. Uploaded speech can include about 300 ms of preceding audio. Nearby voices can trigger actions. Incomplete segments are buffered in memory during brief network interruptions. Retransmission may incur additional charges. Typed requests, manual pause and Stop discard unfinished transcripts.
-- The client waits about 288–480 ms for a pause and combines quick additions. Continuous speech can split at roughly three-second intervals, sometimes within words. A group is limited to 128 segments and about two minutes of pending audio. Exceeding the limits stops processing. Input already sent remains in effect.
+- The official connection waits about 288–480 ms for a pause and combines quick additions. Continuous speech can split at roughly three-second intervals, sometimes within words. A group is limited to 128 segments and about two minutes of pending audio. Exceeding the limits stops processing. Input already sent remains in effect.
 - Pilot can use a local image near speech onset and a current image for a visual request. It stops capture when the session ends. Live providers may have different streaming behavior.
 - The session retains up to 30 recent exchanges and older excerpts within a roughly 16,000-token text budget estimated from characters. Task state and receipts are separate. Settings shows timing for the last visual voice task.
 - Optional system narration is off by default. Speech, Esc or Stop interrupts it. Headphones reduce echo.
@@ -73,11 +73,27 @@ The official connection defaults to `gpt-realtime-2.1` for speech. Using the mic
 - Preferences controls speed, reasoning effort, service tier and budgets. Defaults are standard service, low effort, 15 minutes and 200,000 tokens counted from responses. Priority can cost more. Compare settings on the same task and starting screen.
 - See the [visual protocol and checks](docs/vision.md). The native component requires Swift. Use `npm run pack:mac` to package and verify signing.
 
-## DeepSeek text and visual tasks
+## Vision and voice in the custom macOS build
 
-Select DeepSeek V4.1 Flash and enter a session key or set `DEEPSEEK_API_KEY` before launch. Manually entered keys stay in memory until you switch providers or quit. The provider determines which version backs `deepseek-flash`.
+Select **Pilot · Vision & voice** in Settings → Connection. Choose a task provider independently of voice. Use **Load models** or enter a model ID. Vision needs both image input and tool calls. Presets cover DeepSeek, OhMyGPT, OpenAI, Google Gemini and Qwen. **Custom URL** accepts an OpenAI-compatible Chat Completions base URL. Ollama lists installed local models only. Text-only models work with Vision off.
 
-**Visual tasks** send a screenshot of the primary display or selected window on Windows. macOS and Linux require enabling Vision. Batches contain up to eight keyboard and pointer steps. This mode skips app and control lookup and frame comparisons. Preview prevents execution. Control requests confirmation for marked deletions and known deletion shortcuts. This connection has no voice mode.
+For voice, choose OpenAI, OhMyGPT, a compatible Realtime WebSocket base URL, or Off. **Test voice** opens a session without using your microphone. Both OhMyGPT roles use the selected route and one session key. Manual Pilot keys expire on quit. Save the connection, then enable Vision.
+
+**Desktop coordinates.** With Vision on, DeepSeek and OpenAI Pilot share a line-oriented desktop DSL. Each axis uses integers from 0 to 1000 over the full selected view. For example, `click 500,500` targets the center. Crops use the same grid. Display dimensions stay local. An off-view cursor is null. Without Vision, DeepSeek text planning still uses JSON.
+
+**Live task status on Mac.** The pulse button is on by default. When the command bar hides for capture, the AnyDive menu bar icon shows the task phase and elapsed time. The timer measures duration, not completed actions. Listening alone means the microphone is waiting for another instruction. Toggle the display from the pulse button or the AnyDive menu.
+
+**Spoken replies and cache.** In realtime voice mode, click the speaker on the Mac bar to turn local narration on or off without stopping the microphone. Settings → History → Clear history & cache resets local task context, progress and usage statistics. Model settings and keys stay intact. Saved records are deleted only when you select the additional checkbox. Provider usage is unaffected.
+
+**Early actions.** In Control mode with Vision on, a finalized first clause can open the default browser, Safari, Chrome, Calendar, Notes or Calculator locally. Try “Open the browser, then search for the weather.” The rest goes to the task model after transcription. Interim captions never trigger actions. Network latency can delay confirmation. A correction cannot undo an app launch. Preview, scoped windows and paused tasks disable this shortcut. Turn it off under Connection → Pilot → Voice, early actions & playback.
+
+**Speech and history.** Mac Pilot waits up to about 670 ms of silence and allows another 350 ms for additions. With early actions on, GPT Realtime segments are up to about 2.2 seconds initially and 4 seconds thereafter. Empty, malformed or incomplete responses trigger one retry per fragment, potentially incurring additional charges. An unresolved gap is displayed as […] and blocks remaining actions. Settings → History shows the latest 50 tasks with up to 80 events per task. Text may be truncated. Opening settings ends listening. Pause or clear history there.
+
+**Thinking** controls the Pilot task model for both Vision and text. Default omits the reasoning parameter. Non-think requests no reasoning. Think lets you choose a supported level. Existing Terra settings use Low and DeepSeek Flash keeps Non-think. Speech transcription is independent. Custom servers may ignore unsupported options.
+
+Only final transcripts go to the task model. All Pilot models share one desktop command syntax. Pilot can request up to three format corrections before execution starts. It pauses if any streamed action has started. Other platforms retain the DeepSeek connection with a session key or `DEEPSEEK_API_KEY`.
+
+**Vision** uses Pilot on macOS with up to 16 commands per batch. In Control, complete move, scroll and annotation lines may run early. Clicks and typing wait for validation. Esc pauses and “continue” replans from actual progress. Turning off Vision retains the text planner. Windows and Linux keep their original eight-step batches. Preview never sends input.
 
 **Text only on macOS and Linux** sends text without images, audio, control trees or app lists. Use “open” and an exact display name. Restart to refresh the catalog. Missing or ambiguous targets are skipped.
 

@@ -41,9 +41,66 @@ function syncResponse() {
     !$("answer").textContent ||
     (listeningMessage && voice && !$("identity").hidden);
 }
+function showReplyMode() {
+  const button = $("replyAudio");
+  button.hidden = !prefs?.replyControl;
+  if (button.hidden) return;
+  const on = prefs.speakReplies === true;
+  button.setAttribute("aria-pressed", String(on));
+  button.setAttribute("aria-label", tr("Spoken replies"));
+  button.title = tr(
+    on
+      ? "Spoken replies on · Click to mute"
+      : "Spoken replies off · Click to unmute",
+  );
+}
+$("replyAudio").onclick = async () => {
+  const button = $("replyAudio");
+  button.disabled = true;
+  try {
+    const on = await anydive.invoke("replyAudio", !prefs.speakReplies);
+    prefs.speakReplies = on;
+    $("pilotSpeak").checked = $("speakReplies").checked = on;
+    showReplyMode();
+  } catch (error) {
+    fail(error);
+  } finally {
+    button.disabled = false;
+  }
+};
+function showTaskStatus() {
+  const button = $("taskStatus");
+  button.hidden = prefs?.platform !== "darwin";
+  if (button.hidden) return;
+  const on = prefs.showTaskStatus !== false;
+  button.setAttribute("aria-pressed", String(on));
+  button.setAttribute("aria-label", tr("Show task status in menu bar"));
+  button.title = tr(
+    on ? "Hide task status in menu bar" : "Show task status in menu bar",
+  );
+}
+$("taskStatus").onclick = async () => {
+  const button = $("taskStatus");
+  button.disabled = true;
+  try {
+    prefs.showTaskStatus = await anydive.invoke(
+      "taskStatus",
+      !prefs.showTaskStatus,
+    );
+    showTaskStatus();
+  } catch (error) {
+    fail(error);
+  } finally {
+    button.disabled = false;
+  }
+};
 function refresh() {
+  showTaskStatus();
+  showReplyMode();
   const text = !!input.value.trim();
-  const textOnly = prefs?.provider === "deepseek";
+  const textOnly =
+    prefs?.provider === "deepseek" &&
+    !(prefs.platform === "darwin" && prefs.deepseekRealtime);
   const vision = $("vision");
   if (vision) {
     vision.hidden = !prefs?.visionProvider;
@@ -185,7 +242,7 @@ $("command").onsubmit = async (e) => {
     input.value = "";
     refresh();
   } else if (voice) anydive.send("stop");
-  else if (prefs?.provider !== "deepseek") await beginVoice();
+  else if (!$("go").disabled) await beginVoice();
 };
 async function beginVoice(automatic = false) {
   const requested = version;
@@ -283,6 +340,12 @@ async function media(kind, arg) {
 }
 anydive.on("ui", async (name, data) => {
   switch (name) {
+    case "taskStatus":
+      if (prefs) {
+        prefs.showTaskStatus = data;
+        showTaskStatus();
+      }
+      break;
     case "desktopPermissions":
       await desktopPermissions(data === true);
       break;

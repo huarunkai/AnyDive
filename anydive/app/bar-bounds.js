@@ -10,7 +10,11 @@ class BarBounds {
           ? 720
           : mode === "activity"
             ? 466
-            : compact.width,
+            : mode === "replies"
+              ? compact.width + 118
+              : mode === "mac"
+                ? compact.width + 38
+                : compact.width,
     );
     height = Math.min(
       area.height,

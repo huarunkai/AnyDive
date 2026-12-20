@@ -8,28 +8,42 @@ function transcriptOf(r) {
   const msg = Array.isArray(r.output)
     ? r.output.filter((o) => o?.type !== "reasoning")
     : [];
-  const part = msg?.[0]?.content?.[0];
-  let transcript = "";
+  const parts = msg[0]?.content;
+  let transcript = null;
   if (
     r.status === "completed" &&
     msg?.length === 1 &&
     msg[0]?.type === "message" &&
     msg[0].role === "assistant" &&
-    msg[0].content?.length === 1 &&
-    ["text", "output_text"].includes(part?.type) &&
-    typeof part.text === "string"
+    Array.isArray(parts) &&
+    parts.length &&
+    parts.every(
+      (part) =>
+        ["text", "output_text"].includes(part?.type) &&
+        typeof part.text === "string",
+    )
   ) {
     transcript =
       /^<transcript>([^<>]*)<\/transcript>$/u
-        .exec(part.text.trim())?.[1]
-        ?.trim() || "";
+        .exec(
+          parts
+            .map((p) => p.text)
+            .join("")
+            .trim(),
+        )?.[1]
+        ?.trim() ?? null;
   }
   return transcript;
 }
 class Dictation {
   constructor(key, vad, callbacks, Socket = WebSocket) {
     this.key = key;
-    this.session = speechSession(callbacks.model);
+    this.session = speechSession(
+      callbacks.model,
+      callbacks.line,
+      callbacks.customVoice,
+    );
+    this.host = new URL(this.session.url).host;
     this.tr = callbacks.translate || ((text) => text);
     this.vad = vad;
     this.cb = callbacks;
@@ -66,6 +80,8 @@ class Dictation {
           submitted: false,
           item: null,
           response: null,
+          stale: null,
+          caption: "",
           draft: "",
         });
     }
@@ -96,8 +112,8 @@ class Dictation {
     let ws;
     try {
       ws = this.socket = new this.Socket(this.session.url, {
-        headers: { Authorization: "Bearer " + this.key },
-        handshakeTimeout: 6000,
+        headers: this.key ? { Authorization: "Bearer " + this.key } : {},
+        handshakeTimeout: 12000,
         followRedirects: false,
         perMessageDeflate: false,
         maxPayload: 1024 * 1024,
@@ -106,10 +122,18 @@ class Dictation {
       return this.lost();
     }
     const current = () => !this.closed && this.socket === ws;
-    const lost = () => {
-      if (current()) this.lost();
+    const lost = (reason) => {
+      if (current()) this.lost(reason);
     };
-    this.connectTimer = setTimeout(lost, 9000);
+    this.connectTimer = setTimeout(() => lost("ETIMEDOUT"), 17000);
+    ws.on("unexpected-response", (_, response) => {
+      response.resume();
+      if (!current()) return;
+      const code = response.statusCode;
+      if ([400, 401, 402, 403, 404, 405, 426, 429].includes(code))
+        return this.fail(this.voiceError(code));
+      lost(code);
+    });
     ws.on("open", () => {
       if (current()) this.write(this.session.update);
     });
@@ -124,18 +148,49 @@ class Dictation {
       if (!event || typeof event.type !== "string") return lost();
       this.receive(event);
     });
-    ws.on("error", lost);
-    ws.on("close", lost);
+    ws.on("error", (e) => lost(e?.code));
+    ws.on("close", (code) => lost(code));
   }
-  lost() {
+  voiceError(code) {
+    const status = {
+      400: "Check your Realtime model and URL.",
+      401: "Voice key rejected. Check the selected provider.",
+      402: "Check voice billing and credits.",
+      403: "Voice access denied. Check model access.",
+      404: "Realtime endpoint or model not found.",
+      405: "This URL does not accept Realtime connections.",
+      426: "WebSocket upgrade failed.",
+      429: "Voice rate limit or quota reached.",
+      ECONNRESET:
+        "Voice connection reset. Check the network or change endpoints.",
+      ETIMEDOUT:
+        "Voice connection timed out. Check the network or change endpoints.",
+      ENOTFOUND: "Could not resolve the voice host.",
+      ECONNREFUSED: "Voice server refused the connection.",
+    };
+    const safe =
+      typeof code === "number" || /^[A-Z_]{2,36}$/.test(code) ? code : "";
+    return [
+      this.host,
+      safe,
+      this.tr(
+        Object.hasOwn(status, safe)
+          ? status[safe]
+          : "Voice disconnected. Check the endpoint and network.",
+      ),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  lost(reason) {
     this.disconnect();
     if (this.group) this.group.reconnects++;
-    if (++this.retry > 3 || this.parts.some((p) => p.attempts > 3))
-      return this.fail(
-        this.tr(
-          "Could not connect to OpenAI voice. Check your connection and API key.",
-        ),
-      );
+    if (
+      this.cb.probe ||
+      ++this.retry > 3 ||
+      this.parts.some((p) => p.attempts > 3)
+    )
+      return this.fail(this.voiceError(reason));
     this.cb.status?.(this.tr("Reconnecting voice…"));
     this.retryTimer = setTimeout(() => this.connect(), 350 * this.retry);
   }
@@ -190,6 +245,23 @@ class Dictation {
   receive(e) {
     if (this.closed) return;
     const prefix = "conversation.item.input_audio_transcription.";
+    if (
+      (e.type === "error" || e.type === prefix + "failed") &&
+      this.host !== "api.openai.com"
+    ) {
+      const code = e.error?.code;
+      return this.fail(
+        this.voiceError(
+          code === "invalid_api_key"
+            ? 401
+            : code === "model_not_found"
+              ? 404
+              : speechError(e.error)
+                ? 429
+                : 400,
+        ),
+      );
+    }
     if (e.type === "error" || e.type === prefix + "failed")
       return this.fail(
         this.tr(
@@ -201,6 +273,7 @@ class Dictation {
       clearTimeout(this.connectTimer);
       if (this.retry) this.cb.status?.(this.tr("Listening…"));
       this.ready = true;
+      if (this.cb.probe) return this.cb.probe();
       this.retry = 0;
       return this.pump();
     }
@@ -242,21 +315,65 @@ class Dictation {
       (x) => x.item && x.item === r?.metadata?.utterance && !x.done,
     );
     if (!p || typeof r.id !== "string" || !r.id) return;
+    if (r.id === p.stale) return;
     if (e.type === "response.created" && !p.response) p.response = r.id;
     if (e.type !== "response.done" || p.response !== r.id) return;
-    if (r.status !== "completed")
+    const code = r.status_details?.error?.code;
+    if (
+      ["invalid_api_key", "model_not_found", "rate_limit_exceeded"].includes(
+        code,
+      )
+    )
       return this.fail(
-        this.tr(
-          speechError(r.status_details?.error) ||
-            "No clear speech response. Please try again.",
+        this.voiceError(
+          code === "invalid_api_key"
+            ? 401
+            : code === "model_not_found"
+              ? 404
+              : 429,
         ),
       );
-    this.complete(p, transcriptOf(r));
-    if (this.ready)
-      this.write({ type: "conversation.item.delete", item_id: p.item });
+    const fatal = speechError(r.status_details?.error);
+    if (fatal) return this.fail(this.tr(fatal));
+    const text = transcriptOf(r);
+    const reason =
+      r.status !== "completed"
+        ? "Voice response incomplete."
+        : text === null
+          ? "Invalid transcript format."
+          : text === ""
+            ? "Empty transcript."
+            : text.length > 8000
+              ? "Transcript too long."
+              : "";
+    if (reason && !p.retried) {
+      clearTimeout(p.timer);
+      p.retried = true;
+      p.stale = r.id;
+      p.response = null;
+      p.caption = p.draft = "";
+      this.group.retries.push({ part: this.parts.indexOf(p) + 1, reason });
+      if (this.cb.longSpeech)
+        this.cb.status?.(
+          this.tr("Retrying speech segment…") +
+            " #" +
+            (this.parts.indexOf(p) + 1),
+        );
+      const retry = transcribeItem(p.item);
+      retry.response.instructions =
+        this.session.update.session.instructions +
+        " The fragment may start or end mid-sentence. Keep only audible words, even if incomplete.";
+      if (this.write(retry))
+        p.timer = setTimeout(() => this.lost("ETIMEDOUT"), 15000);
+      return;
+    }
+    const item_id = p.item;
+    this.complete(p, reason ? "" : text, reason);
+    if (this.ready) this.write({ type: "conversation.item.delete", item_id });
   }
   partial(p, delta) {
     p.draft = (p.draft + delta).slice(0, 8000);
+    if (this.session.conversation) p.draft = p.draft.trimStart();
     if (this.session.conversation && !p.draft.startsWith("<transcript>"))
       return;
     p.caption = this.session.conversation
@@ -264,23 +381,44 @@ class Dictation {
       : p.draft;
     this.show();
   }
-  show() {
-    const text = this.parts
+  joined(parts) {
+    const text = parts
       .map((p) => p.caption)
       .filter(Boolean)
       .join(" ")
       .trim();
+    return this.cb.longSpeech
+      ? text.replace(/([\p{Script=Han}，。！？、]) (?=\p{Script=Han})/gu, "$1")
+      : text;
+  }
+  show() {
+    const i = this.parts.findIndex((p) => !p.done);
+    const text = this.joined(i < 0 ? this.parts : this.parts.slice(0, i + 1));
     if (!text) return;
     this.group.firstCaption ??= performance.now();
     this.cb.caption(text.slice(-1200));
   }
-  complete(p, text) {
+  complete(p, text, reason) {
     clearTimeout(p.timer);
     p.pcm = [];
     p.done = true;
+    const g = this.group;
+    g.final = performance.now();
+    if (!text || text.length > 8000) {
+      g.unclear ??= {
+        part: this.parts.indexOf(p) + 1,
+        reason: reason || "Empty or invalid transcript.",
+      };
+      text = this.cb.issue ? "[…]" : "";
+    }
     p.caption = text;
-    this.group.final = performance.now();
-    if (!text || text.length > 8000) this.group.unclear = true;
+    if (this.active && !g.unclear && !g.early && this.cb.early) {
+      const count = this.parts.findIndex((x) => !x.done);
+      if (count > 0) {
+        const stable = this.parts.slice(0, count);
+        g.early = this.cb.early(this.joined(stable), !!stable.at(-1).paused);
+      }
+    }
     if (this.active || this.parts.some((x) => !x.done)) return this.show();
     this.flush();
   }
@@ -288,10 +426,7 @@ class Dictation {
     if (this.active || !this.parts.length || this.parts.some((p) => !p.done))
       return;
     const g = this.group;
-    const text = this.parts
-      .map((p) => p.caption)
-      .join(" ")
-      .trim();
+    const text = this.joined(this.parts);
     const control =
       /^(停|暂停|停一下|等一下|先别动|取消|取消任务|停止|停止任务|stop|cancel|cancel task|pause|wait|hold on)[.。!！?？]*$/i;
     const stop = this.parts.find((p) => control.test(p.caption));
@@ -317,6 +452,7 @@ class Dictation {
       start: g.start,
       end: g.end,
       segments: this.parts.length,
+      retries: g.retries,
       reconnects: g.reconnects,
       speechMs: g.end - g.start,
       endpointMs: g.endpointMs,
@@ -330,15 +466,17 @@ class Dictation {
     this.reset();
     Object.assign(this, { roll, on, quiet });
     if (stop) this.cb.final(stop.caption, metrics);
-    else if (!text || g.unclear)
-      (this.cb.status || this.cb.caption)(
-        this.tr("No clear transcript. Please repeat."),
-      );
-    else this.cb.final(text, metrics);
+    else if (!text || g.unclear) {
+      if (this.cb.issue) this.cb.issue(text, metrics, g.unclear, g.early);
+      else
+        (this.cb.status || this.cb.caption)(
+          this.tr("No clear transcript. Please repeat."),
+        );
+    } else this.cb.final(text, metrics, g.early);
   }
   audio(data) {
     if (this.closed) return;
-    if (data?.byteLength !== 960 || this.depth >= 25)
+    if (data?.byteLength !== 960 || this.depth >= 150)
       return this.fail(
         this.tr("Audio processing fell behind. Microphone stopped."),
       );
@@ -383,6 +521,7 @@ class Dictation {
       this.group ??= {
         start: now,
         reconnects: 0,
+        retries: [],
         onsetMs: Math.max(0, now - (this.candidate ?? now)),
       };
       this.active = true;
@@ -401,23 +540,43 @@ class Dictation {
       return this.fail(
         this.tr("Audio processing fell behind. Microphone stopped."),
       );
-    const threshold = this.frames < 25 ? 13 : this.frames < 180 ? 9 : 15;
+    // Give long explanations time to breathe without handing an incomplete goal to Pilot.
+    const threshold = this.cb.longSpeech
+      ? this.frames < 65
+        ? 13
+        : this.frames < 180
+          ? 16
+          : 21
+      : this.frames < 25
+        ? 13
+        : this.frames < 180
+          ? 9
+          : 15;
     if (this.quiet >= threshold) {
       part.ended = true;
+      part.paused = true;
       this.active = false;
       this.group.end = performance.now();
       this.group.endpointMs = this.quiet * 32;
     } else if (
       !this.quiet &&
       (this.session.conversation
-        ? (part.pcm.length >= 65 && previousQuiet >= 2) ||
-          part.pcm.length >= 150
+        ? (part.pcm.length >=
+            (this.cb.early && this.parts.length === 1 ? 58 : 65) &&
+            previousQuiet >= 2) ||
+          part.pcm.length >=
+            (this.cb.early && this.parts.length === 1
+              ? 110
+              : this.cb.longSpeech
+                ? 200
+                : 150)
         : part.pcm.length >= 900)
     ) {
       const tail = part.pcm.splice(
         -Math.min(12, previousQuiet >= 2 ? previousQuiet + 4 : 12),
       );
       part.ended = true;
+      part.paused = previousQuiet >= 2;
       this.newPart(tail);
     }
     this.pump();

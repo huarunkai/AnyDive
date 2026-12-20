@@ -1278,3 +1278,280 @@ test("returning to the starting point after a posted move lands still stops the 
   assert.equal(samples, 3);
   assert.deepEqual(ctx.events, [["move", 900, 800, false]]);
 });
+
+const { DeepSeekTransport } = require("../app/deepseek");
+function deepSeekFixture() {
+  const f = setup([]);
+  f.pilot.c.model = "deepseek-flash";
+  const requests = [];
+  const { promise, resolve } = Promise.withResolvers();
+  const response = new Response(
+    new ReadableStream({
+      start(controller) {
+        resolve((fragment, first = false, finish = false) => {
+          const tool = {
+            index: 0,
+            ...(first && { type: "function", id: "move-1" }),
+            function: {
+              ...(first && { name: "desktop" }),
+              arguments: fragment,
+            },
+          };
+          const choice = {
+            index: 0,
+            delta: { tool_calls: [tool] },
+            finish_reason: finish ? "tool_calls" : null,
+          };
+          controller.enqueue(
+            Buffer.from(
+              "data: " + JSON.stringify({ choices: [choice] }) + "\n\n",
+            ),
+          );
+          if (finish) {
+            controller.enqueue(
+              Buffer.from(
+                'data: {"choices":[],"usage":{"total_tokens":130}}\n\ndata: [DONE]\n\n',
+              ),
+            );
+            controller.close();
+          }
+        });
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+  f.pilot.wire = new DeepSeekTransport("test-ds", async (url, init) => {
+    assert.equal(url, "https://api.deepseek.com/chat/completions");
+    assert.equal(init.headers.Authorization, "Bearer test-ds");
+    requests.push(JSON.parse(init.body));
+    if (requests.length === 1) return response;
+    return Response.json({ choices: [{ message: { content: "done" } }] });
+  });
+  return { ...f, sent: requests, push: promise };
+}
+test("DeepSeek Pilot streams complete allowed lines, holds keys and resumes after a new frame", async () => {
+  const f = deepSeekFixture();
+  const run = f.pilot.ask("start");
+  const push = await f.push;
+  push('{"commands":"clear\\', true);
+  await new Promise(setImmediate);
+  assert.deepEqual(f.ctx.events, []);
+  push("npress enter\\n");
+  await new Promise(setImmediate);
+  assert.deepEqual(f.ctx.events, [["clear"]]);
+  push('observe"}', false, true);
+  await run;
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.ctx.events, [["clear"], ["key", "enter"]]);
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent[0].stream, true);
+  assert.equal(f.sent[0].tools[0].function.name, "desktop");
+  assert.equal(f.sent[0].model, "deepseek-flash");
+  assert.deepEqual(f.sent[0].thinking, { type: "disabled" });
+  assert.equal(f.sent[0].messages.at(-1).content.at(-1).type, "image_url");
+  assert.equal(
+    JSON.parse(f.sent[1].messages[1].content).history[0].completed,
+    3,
+  );
+  assert.deepEqual(f.messages, ["done"]);
+});
+test("DeepSeek Pilot preview never sends streamed inputs", async () => {
+  const f = deepSeekFixture();
+  f.pilot.env.preview = () => true;
+  const run = f.pilot.ask("preview");
+  (await f.push)(
+    JSON.stringify({ commands: "scroll 50\npress enter" }),
+    true,
+    true,
+  );
+  await run;
+  assert.deepEqual(f.ctx.events, []);
+  assert.match(f.messages[0], /Preview/);
+});
+test("DeepSeek Pilot barge-in aborts the active SSE reader and keeps the receipt for resume", async () => {
+  const f = deepSeekFixture();
+  const run = f.pilot.ask("start");
+  (await f.push)('{"commands":"clear\\npress enter', true);
+  await new Promise(setImmediate);
+  f.pilot.pause();
+  await run;
+  assert.deepEqual(f.ctx.events, [["clear"]]);
+  assert.equal(f.pilot.log[0].interrupted, true);
+  await f.pilot.ask("继续");
+  const progress = JSON.parse(f.sent[1].messages[1].content);
+  assert.equal(progress.request, "start");
+  assert.equal(progress.history[0].completed, 1);
+  assert.deepEqual(f.errors, []);
+});
+test("DeepSeek Pilot rejects tool downgrade and keeps plain text inert", async () => {
+  for (const reject of [false, true]) {
+    const f = setup([]);
+    let n = 0;
+    f.pilot.wire = new DeepSeekTransport("test", async () => {
+      n++;
+      return reject
+        ? Response.json({ error: { param: "tools" } }, { status: 400 })
+        : Response.json({ choices: [{ message: { content: "press enter" } }] });
+    });
+    await f.pilot.ask("task");
+    assert.equal(n, 1);
+    assert.deepEqual(f.ctx.events, []);
+    if (reject) assert.match(f.errors[0], /DeepSeek returned 400/);
+    else assert.deepEqual(f.messages, ["press enter"]);
+  }
+});
+test("Pilot feeds the failed line back through both transports and runs the corrected action once", async () => {
+  const f = setup([
+    batch(1, "scroll down"),
+    batch(2, "scroll down 2"),
+    batch(3, "scroll -500"),
+    batch(4, 'done "ok"'),
+  ]);
+  f.pilot.env.correctionLimit = 3;
+  await f.pilot.ask("scroll down");
+  assert.deepEqual(f.errors, []);
+  const [item, checkpoint] = f.requests[1];
+  assert.match(item[0].output, /line 1.*scroll down.*scroll -500/);
+  assert.equal(
+    JSON.parse(checkpoint[0].content).history.at(-1).error,
+    item[0].output,
+  );
+  assert.deepEqual(f.ctx.events, [["scroll", -500, 0]]);
+});
+test("Terra and Flash recover malformed desktop arguments, then stop after three corrections", async () => {
+  const {
+    DeepSeekTransport,
+    terraModel,
+    gatewayModel,
+  } = require("../app/deepseek");
+  for (const model of [terraModel, gatewayModel]) {
+    const f = setup([]),
+      requests = [];
+    f.pilot.env.correctionLimit = 3;
+    f.pilot.wire = new DeepSeekTransport(
+      "fixture",
+      async (url, init) => {
+        const body = JSON.parse(init.body);
+        requests.push(body);
+        assert.equal(body.model, model);
+        assert.equal(body.tools[0].function.name, "desktop");
+        const args =
+          requests.length === 1
+            ? "{"
+            : JSON.stringify({ commands: "scroll down" });
+        return Response.json({
+          choices: [
+            {
+              message: {
+                tool_calls: [
+                  {
+                    id: "c" + requests.length,
+                    type: "function",
+                    function: { name: "desktop", arguments: args },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      },
+      true,
+      model,
+    );
+    await f.pilot.ask("scroll");
+    assert.equal(requests.length, 4);
+    assert.match(requests[1].messages[1].content, /Invalid desktop arguments/);
+    assert.match(requests[2].messages[1].content, /scroll down/);
+    assert.equal(f.errors.length, 1);
+    assert.deepEqual(f.ctx.events, []);
+  }
+});
+
+test("Pilot sends the same normalized grid for speech onset, fresh frames and detail crops", async () => {
+  const primary = { id: 42, bounds: { x: 0, y: 0, width: 1728, height: 1117 } };
+  const second = {
+    id: 84,
+    bounds: { x: -1600, y: 0, width: 1600, height: 900 },
+  };
+  let pointer = { x: -800, y: 450 };
+  const capture = new Capture({
+    api: null,
+    screen: {
+      getAllDisplays: () => [primary, second],
+      getPrimaryDisplay: () => primary,
+      getCursorScreenPoint: () => pointer,
+    },
+  });
+  capture.image = async () => ({
+    url: "data:image/jpeg;base64,AA",
+    age: 0,
+    encode: 0,
+    source: "fake",
+  });
+  capture.select(2);
+  const onset = await capture.frame(null, new AbortController().signal);
+  assert.deepEqual(onset.meta.cursor, [500, 500]);
+  assert.deepEqual(onset.meta.displays, [1, 2]);
+  assert.equal(onset.meta.display, 2);
+  assert.deepEqual(
+    location(parse("click 500,500")[0], pointer, second.bounds),
+    pointer,
+  );
+  pointer = { x: 40, y: 20 };
+  const detail = await capture.frame(
+    { x: 200, y: 500, w: 400, h: 250 },
+    new AbortController().signal,
+  );
+  assert.equal(detail.meta.cursor, null);
+  assert.deepEqual(detail.meta.crop, [200, 500, 400, 250]);
+  assert.equal(detail.images.length, 2);
+  assert.throws(() => parse("click 900,1110"), /Invalid command/);
+  const f = setup([]);
+  f.pilot.env.capture = capture;
+  f.pilot.screen = 2;
+  f.pilot.env.voiceMetrics = { start: 0, end: 1, endpointMs: 1 };
+  f.pilot.speechFrame = onset;
+  let req;
+  f.pilot.wire = new DeepSeekTransport("fixture", async (_, opts) => {
+    req = JSON.parse(opts.body);
+    return Response.json({ choices: [{ message: { content: "ok" } }] });
+  });
+  await f.pilot.ask("describe");
+  assert.deepEqual(f.errors, []);
+  const system = req.messages[0].content;
+  assert.match(system, /normalized_1000/);
+  assert.match(system, /0\.\.1000/);
+  assert.match(system, /click 800,900/);
+  assert.equal(req.tools[0].function.name, "desktop");
+  const frames = req.messages
+    .at(-1)
+    .content.filter((p) => p.type === "text")
+    .map((p) => JSON.parse(p.text));
+  assert.equal(frames.length, 2);
+  for (const meta of frames) {
+    assert.deepEqual(meta.displays, [1, 2]);
+    assert.equal(meta.coordinate_system, "normalized_1000");
+    assert(!("screens" in meta));
+    assert(!("width" in meta || "height" in meta));
+  }
+  assert.deepEqual(
+    frames.map((m) => m.cursor),
+    [[500, 500], null],
+  );
+});
+test("Clearing Pilot session data releases memory, receipts, references and usage stats", async () => {
+  const f = setup([batch(1, 'done "ok"')]);
+  await f.pilot.ask("test");
+  assert(f.pilot.memory.context());
+  assert(f.pilot.log.length);
+  assert(summary().length);
+  f.pilot.speechFrame = { images: ["fake"] };
+  f.pilot.close();
+  require("../app/pilot/session").clearStats();
+  assert.equal(f.pilot.memory.context(), undefined);
+  assert.equal(f.pilot.speechFrame, null);
+  assert.equal(f.pilot.goal, "");
+  assert(!f.pilot.pending);
+  assert.deepEqual(f.pilot.log, []);
+  assert.deepEqual(summary(), []);
+});
